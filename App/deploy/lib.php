@@ -762,7 +762,7 @@ function membership_reset_page($heading, $sub, $bodyHtml) {
 function membership_forgot_handle($kind) {
     require_once __DIR__ . '/mailer.php';
     $isDev = ($kind === 'dev');
-    $heading = $isDev ? 'Forgot Developer Password' : 'Forgot Password';
+    $heading = $isDev ? 'Forgot Admin Password' : 'Forgot Password';
     $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
     if ($isDev) {
         // Gated behind the website's own login (like the CarShow app): reaching the Developer unlock form already
@@ -784,7 +784,7 @@ function membership_forgot_handle($kind) {
                 $errors[] = 'Could not start a password reset right now — please try again in a moment.';
             } else {
                 $url = membership_reset_base_url($isDev ? 'dev-reset-password.php' : 'reset-password.php') . '?token=' . $token;
-                $what = $isDev ? "Developer password" : "website login password";
+                $what = $isDev ? "Admin password" : "website login password";
                 $body = "A reset of the Membership Manager's $what was requested.\n\n" .
                     "Reset it here (link expires in 24 hours):\n" . $url . "\n\n" .
                     "If you didn't request this, you can ignore this email — the link expires on its own and nothing changes until someone opens it.";
@@ -802,7 +802,7 @@ function membership_forgot_handle($kind) {
     } else {
         $html = '';
         if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
-        $html .= '<p style="text-align:center">This site has one shared ' . ($isDev ? 'developer password' : 'login') . ', so resets go to the club\'s admin email rather than one you\'d type here.</p>' .
+        $html .= '<p style="text-align:center">This site has one shared ' . ($isDev ? 'admin password' : 'login') . ', so resets go to the club\'s admin email rather than one you\'d type here.</p>' .
             '<form method="post" style="text-align:center"><button type="submit" class="btn">Email a reset link</button></form>';
     }
     membership_reset_page($heading, 'East Tennessee Corvette Club — Membership Manager', $html);
@@ -811,7 +811,7 @@ function membership_forgot_handle($kind) {
 // reset-password.php / dev-reset-password.php: the page the emailed link opens, where the new password is chosen.
 function membership_reset_handle($kind) {
     $isDev = ($kind === 'dev');
-    $heading = $isDev ? 'Reset Developer Password' : 'Reset Password';
+    $heading = $isDev ? 'Reset Admin Password' : 'Reset Password';
     $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
     $token = (string)($_GET['token'] ?? $_POST['token'] ?? '');
     $valid = membership_reset_valid($kind, $token);
@@ -833,7 +833,7 @@ function membership_reset_handle($kind) {
         }
     }
     if ($done) {
-        $html = '<p class="success">' . ($isDev ? 'Developer password changed. Use it to unlock the Developer menu (it also works to log in to the website).' : 'Password changed. You can log in with it now.') . '</p>';
+        $html = '<p class="success">' . ($isDev ? 'Admin password changed. Use it to unlock the Admin menu (it also works to log in to the website).' : 'Password changed. You can log in with it now.') . '</p>';
     } elseif (!$valid) {
         $html = '<div class="errors"><p style="margin:0">This reset link is invalid or has expired. Request a new one.</p></div>';
     } else {

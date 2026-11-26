@@ -85,13 +85,13 @@ if ($action === 'unlock') {
     }
     $ok = membership_verify_password($body['password'] ?? '', membership_dev_hash());
     membership_login_record($key, $ok);
-    if (!$ok) dev_out(401, ['ok' => false, 'error' => 'Incorrect developer password.']);
+    if (!$ok) dev_out(401, ['ok' => false, 'error' => 'Incorrect Admin password.']);
     membership_dev_touch();
     dev_out(200, dev_status());
 }
 
 // Everything below needs the developer menu to be unlocked.
-if (!membership_dev_unlocked()) dev_out(403, ['ok' => false, 'error' => 'The developer menu is locked. Enter the developer password.']);
+if (!membership_dev_unlocked()) dev_out(403, ['ok' => false, 'error' => 'The Admin menu is locked. Enter the Admin password.']);
 membership_dev_touch();
 
 if ($action === 'change_site_password') {
@@ -155,7 +155,7 @@ if ($action === 'reeder_test') {
     if (!$sample) dev_out(422, ['ok' => false, 'error' => 'Add at least one member to the program first, so there is someone to fill the template in with.']);
     $r = membership_reeder_send($sample, membership_mail_recipient());
     if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The test email could not be sent.']);
-    dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the developer mailbox (not to Reeder).']));
+    dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the admin mailbox (not to Reeder).']));
 }
 
 if ($action === 'report_email') {

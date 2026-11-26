@@ -55,7 +55,7 @@
   function today() { return R.todayET(); }
   function unitWord(n) { return state.unit === "households" ? (n === 1 ? "household" : "households") : (n === 1 ? "person" : "people"); }
   // Every count card shows members/households. households = single members + couple members / 2.
-  // Renewal start/end (month-day) set in the Developer menu and shared by every browser.
+  // Renewal start/end (month-day) set in the Admin menu and shared by every browser.
   // Per-year renewal start/end overrides (an empty PHP array arrives as []).
   function yearsOf(st) { return st && st.renewalYears && !Array.isArray(st.renewalYears) ? st.renewalYears : {}; }
   function renewalCfg() { return { start: state.settings.renewalStart, end: state.settings.renewalEnd, autoRenew: state.settings.autoRenewDate, snapshot: state.settings.renewalSnapshot, years: state.settings.renewalYears }; }
@@ -146,7 +146,7 @@
     menu.classList.toggle("open", state.menuOpen);
     backdrop.classList.toggle("open", state.menuOpen);
     menu.innerHTML = "";
-    var dev = el("button", { class: "hdr-menu-item" }, ["🛠 Developer"]);
+    var dev = el("button", { class: "hdr-menu-item" }, ["🛠 Admin"]);
     dev.addEventListener("click", function () { state.menuOpen = false; renderHeaderMenu(); openDeveloper(); });
     menu.appendChild(dev);
     menu.appendChild(el("a", { class: "hdr-menu-item", href: SITE.logoutUrl }, ["⎋ Logout"]));
@@ -200,7 +200,7 @@
     return bar;
   }
   function emptyRosterState() {
-    var b = el("button", { class: "btn primary" }, ["Import members (Developer menu)"]);
+    var b = el("button", { class: "btn primary" }, ["Import members (Admin menu)"]);
     b.addEventListener("click", function () { openDeveloper(); });
     return el("div", { class: "panel empty-state" }, [el("p", { text: "No membership data has been imported yet." }), b]);
   }
@@ -513,7 +513,7 @@
     view.appendChild(el("div", { class: "toolbar no-print", style: "gap:.8rem;margin:.6rem 0 1rem" }, [
       listLink("List of members who have renewed", "Renewed — expire " + L.formatDate(c.target) + " or later", rate.renewed, true),
       listLink("List of members who have not renewed", "Not renewed — expire before " + L.formatDate(c.target), rate.left)]));
-    view.appendChild(el("div", { class: "hint", text: "Percent of members (people). The pool is everyone paid through " + L.formatDate(c.end) + " who joined on or before " + L.formatDate(c.cutoff) + "; role accounts and lifetime dates are left out. The dates are set in the menu → Developer → Renewal dates." }));
+    view.appendChild(el("div", { class: "hint", text: "Percent of members (people). The pool is everyone paid through " + L.formatDate(c.end) + " who joined on or before " + L.formatDate(c.cutoff) + "; role accounts and lifetime dates are left out. The dates are set in the menu → Admin → Renewal dates." }));
 
     var r1 = function (x) { return Math.round(x * 10) / 10; };
     var pts = R.renewalSeries(state.snapshots, c, t).map(function (p) { return { date: p.date, count: r1(p.pct), tip: L.formatDate(p.date) + ": " + r1(p.pct) + "% (" + p.renewed + " of " + p.pool + ")" }; });
@@ -760,7 +760,7 @@
     var toolbar = el("div", { class: "toolbar" }, [search, countEl, el("span", { class: "spacer" }), exp]);
     view.appendChild(toolbar);
     var columns = L.visibleColumns(state.members);
-    // One checkbox column per permission -- only once the Developer menu has been unlocked this session (that is
+    // One checkbox column per permission -- only once the Admin menu has been unlocked this session (that is
     // the only time the server sends who is approved for what).
     var permHas = {};
     if (state.dev.unlocked && state.dev.permissions) {
@@ -835,10 +835,10 @@
     return view;
   }
 
-  // Emails a server-built plain-text copy of a list. Needs the Developer menu unlocked (the server enforces it).
+  // Emails a server-built plain-text copy of a list. Needs the Admin menu unlocked (the server enforces it).
   function emailReport(which) {
-    if (!state.dev.unlocked) { window.alert("Unlock the Developer menu first (Developer tab), then try again."); return; }
-    var to = window.prompt("Email this list to (leave blank to send it to the developer mailbox):", "");
+    if (!state.dev.unlocked) { window.alert("Unlock the Admin menu first (Admin tab), then try again."); return; }
+    var to = window.prompt("Email this list to (leave blank to send it to the admin mailbox):", "");
     if (to === null) return;
     devApi("report_email", { report: which, to: to.trim() }).then(function (j) {
       window.alert(j && j.ok ? (j.message || "Sent.") : ((j && j.error) || "Could not send the email."));
@@ -864,7 +864,7 @@
     function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never"]; }
     function exportCsv() { download("access-control.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " with access" }), el("span", { class: "spacer" })].concat(reportButtons("access", exportCsv))));
-    if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Developer → Access Control." })); return view; }
+    if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Admin → Access Control." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
       el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rows.map(function (r) { return el("tr", {}, cells(r).map(function (c, i) { return el("td", { text: c }); })); }))
@@ -1327,9 +1327,9 @@
       ["PHP version", s.phpVersion], ["Data folder writable", s.dataFolderWritable ? "Yes" : "NO — imports cannot be saved"],
       ["Roster file", s.rosterFilePresent ? s.rosterRecords + " records" : "None yet"], ["Last import", s.lastImport ? fmtDateTime(s.lastImport) : "—"],
       ["Saved full-import snapshots", String(s.snapshots)], ["Import batches logged", String(s.importBatches)],
-      ["Website password stored in", s.websitePasswordSource], ["Developer password", s.developerPasswordIsInitial ? "Still the INITIAL password — change it" : "Changed"],
+      ["Website password stored in", s.websitePasswordSource], ["Admin password", s.developerPasswordIsInitial ? "Still the INITIAL password — change it" : "Changed"],
       ["Passwords last changed", s.passwordsUpdatedAt ? fmtDateTime(s.passwordsUpdatedAt) : "Never"],
-      ["Website login idle timeout", s.sessionIdleHours + " hours"], ["Developer unlock idle timeout", s.developerIdleMinutes + " minutes"], ["Connection is HTTPS", s.https ? "Yes" : "No"], ["Emailed password recovery", s.recoveryEmail]
+      ["Website login idle timeout", s.sessionIdleHours + " hours"], ["Admin unlock idle timeout", s.developerIdleMinutes + " minutes"], ["Connection is HTTPS", s.https ? "Yes" : "No"], ["Emailed password recovery", s.recoveryEmail]
     ];
     host.appendChild(el("table", { class: "grid static" }, [el("tbody", {}, rows.map(function (r) { return el("tr", {}, [el("td", { text: r[0] }), el("td", { text: r[1] })]); }))]));
   }
@@ -1337,14 +1337,14 @@
   function buildDeveloperView() {
     var view = el("div", { class: "view dev-view" });
     var d = state.dev;
-    var head = el("div", { class: "report-head" }, [el("h2", { text: "Developer" })]);
+    var head = el("div", { class: "report-head" }, [el("h2", { text: "Admin" })]);
     view.appendChild(head);
     if (d.loading) { view.appendChild(el("div", { class: "panel hint", text: "Loading…" })); return view; }
     if (d.error && d.unlocked) view.appendChild(el("div", { class: "errors", text: d.error }));
     if (!d.unlocked) {
-      var pw = passwordField("Developer password", "off");
+      var pw = passwordField("Admin password", "off");
       var go = el("button", { class: "btn primary", type: "submit" }, ["Unlock"]);
-      var form = el("form", { class: "panel pw-form", autocomplete: "off" }, [el("h3", { text: "Developer password required" }),
+      var form = el("form", { class: "panel pw-form", autocomplete: "off" }, [el("h3", { text: "Admin password required" }),
         el("div", { class: "hint", text: "This area changes passwords and shows server details. It stays unlocked for 30 idle minutes." }), pw.row, el("div", { class: "toolbar" }, [go]), el("div", { class: "hint" }, [el("a", { href: "dev-forgot-password.php" }, ["Forgot the developer password?"])])]);
       if (d.error) form.appendChild(el("div", { class: "errors", text: d.error }));
       form.addEventListener("submit", function (e) {
@@ -1372,7 +1372,7 @@
 
     var d1 = passwordField("New developer password", "new-password"), d2 = passwordField("Confirm new developer password", "new-password");
     view.appendChild(passwordForm("Change developer password",
-      "The password for this Developer area; it also opens the website once it has been changed. At least " + MIN_PASSWORD + " characters.",
+      "The password for this Admin area; it also opens the website once it has been changed. At least " + MIN_PASSWORD + " characters.",
       [d1, d2], "change_dev_password", function () { return { newPassword: d1.input.value }; }, "Change developer password"));
 
     // Renewal dates: month and day only. Memberships expire on the END date; the window repeats every year.
@@ -1442,7 +1442,7 @@
     // Recovery email: how "Forgot password" links are delivered, with a safe way to test it.
     var mail = state.dev.mail || {};
     var mailBox = el("div", { class: "panel pw-form" }, [el("h3", { text: "Recovery email" }),
-      el("div", { class: "hint", text: "The Forgot password pages (on the login page and the Developer unlock form) email a link, valid 24 hours, to the club's admin address; the new password is chosen on the page it opens. The mail-server login ($SMTP_* — the same mailbox settings as the Car Show app) lives in secrets.php on the server and is never typed into a web page." }),
+      el("div", { class: "hint", text: "The Forgot password pages (on the login page and the Admin unlock form) email a link, valid 24 hours, to the club's admin address; the new password is chosen on the page it opens. The mail-server login ($SMTP_* — the same mailbox settings as the Car Show app) lives in secrets.php on the server and is never typed into a web page." }),
       el("div", { text: "Recovery mailbox: " + (mail.to || "—") }),
       el("div", { text: "Mail server (SMTP): " + (mail.smtp ? "configured" : "not set up — reset links cannot be sent yet") })]);
     var mailMsg = el("div", { class: "hint", role: "status" });
@@ -1754,7 +1754,7 @@
     var rwSave = el("button", { class: "btn primary", type: "button" }, ["Save email settings"]);
     rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value }, rwSave, "Reeder email settings saved."); });
     var rwTest = el("button", { class: "btn", type: "button" }, ["Send test to me"]);
-    rwTest.addEventListener("click", function () { rwCall("reeder_test", {}, rwTest, "Test email sent to the developer mailbox (not to Reeder). Save first if you just changed the template."); });
+    rwTest.addEventListener("click", function () { rwCall("reeder_test", {}, rwTest, "Test email sent to the admin mailbox (not to Reeder). Save first if you just changed the template."); });
     var chips = Object.keys(rw.fields || {}).map(function (k) { return el("code", { text: "{{" + k + "}}", title: rw.fields[k], style: "margin-right:8px;white-space:nowrap" }); });
     rwBox.appendChild(el("h4", { text: "Email to Reeder Chevrolet" }));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to", rwTo]));
