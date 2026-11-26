@@ -1471,7 +1471,7 @@
     // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
     // it any time.
     var links = state.dev.accessLinks || [];
-    var alBox = el("div", { class: "panel pw-form" }, [el("h3", { text: "Member access links" }),
+    var alBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Member access links" }),
       el("div", { class: "hint", text: "A named link that signs one person in without the website password -- for someone already verified elsewhere. Each link is its own long random code; only its hash is stored here, so revoking one never affects the others." })]);
     var alLabel = el("input", { type: "text", placeholder: "Who is this for? (e.g. Jane Smith)", "aria-label": "Access link label", maxlength: "100" });
     var alCreate = el("button", { class: "btn primary", type: "button" }, ["Create link"]);
