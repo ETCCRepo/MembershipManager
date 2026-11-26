@@ -14,3 +14,11 @@ $SMTP_PASS = 'replace-with-real-mailbox-password';
 $SMTP_FROM = 'replace-with-real-mailbox@etccapps.com';
 // Optional: who receives the reset links (default etccwebsite.webmanager@gmail.com).
 // $RECOVERY_EMAIL = 'etccwebsite.webmanager@gmail.com';
+
+// $SSO_SHARED_KEY: lets OTHER club websites (CarShow, SilentAuctionManager, VetteFest, ...) verify a member
+// access link's token by calling this site's sso-verify.php, without sharing this site's data files. Generate
+// one with:
+//   php -r "echo bin2hex(random_bytes(32)), \"\n\";"
+// Put the SAME value in each other site's secrets.php under the same name. Changing it here breaks every other
+// site's calls until they are updated too.
+// $SSO_SHARED_KEY = '';
