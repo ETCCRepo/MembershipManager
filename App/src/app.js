@@ -1730,7 +1730,7 @@
     // Reeder Reward Program: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in
     // through their own access link / remembered browser (a shared-password sign-in does not say who it was).
     var rw = state.dev.reeder || { members: [], settings: { toEmail: "", subject: "", body: "" }, fields: {} };
-    var rwBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Reeder Reward Program" }),
+    var rwBox = el("div", { class: "panel pw-form wide xwide" }, [el("h3", { text: "Reeder Reward Program" }),
       el("div", { class: "hint", text: "Members who opted in. When one signs in with their own access link or remembered browser, Reeder Chevrolet is emailed (at most once per member every 12 hours). A sign-in with the shared website password does not identify anyone, so it sends nothing." })]);
     var rwMsg = el("div", { class: "hint", role: "status" });
     function rwSay(cls, text) { rwMsg.className = cls; rwMsg.textContent = text; }
