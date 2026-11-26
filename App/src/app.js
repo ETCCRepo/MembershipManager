@@ -1568,12 +1568,13 @@
     // (non-Developer) level, for a member already identified elsewhere (e.g. logged into the club's ClubExpress
     // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
     // it any time.
-    var links = state.dev.accessLinks || [];
+    var allLinks = state.dev.accessLinks || [];
+    var links = allLinks.filter(function (l) { return !l.memberNumber; }); // hand-made only; member links live in the permission tables
     // One "Access Control" card holds both the member access links and the permissions lists.
     var acBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Access Control" }),
       el("div", { class: "hint", text: "Who can get into the site and what they are approved for: sign-in links first, then permissions." })]);
-    var alBox = el("div", { class: "permission-section" }, [el("h4", { text: "Member access links" }),
-      el("div", { class: "hint", text: "A named link that signs one person in without the website password -- for someone already verified elsewhere. Each link is its own long random code; only its hash is stored here, so revoking one never affects the others." })]);
+    var alBox = el("div", { class: "permission-section" }, [el("h4", { text: "Links made by hand" }),
+      el("div", { class: "hint", text: "A named link you make yourself for someone who is not requesting through the permission form. It signs one person in without the website password. Each link is its own long random code; only its hash is stored, so revoking one never affects the others. Links members request themselves are in the permission tables above." })]);
     var alLabel = el("input", { type: "text", placeholder: "Who is this for? (e.g. Jane Smith)", "aria-label": "Access link label", maxlength: "100" });
     var alCreate = el("button", { class: "btn primary", type: "button" }, ["Create link"]);
     var alMsg = el("div", { class: "hint", role: "status" });
@@ -1603,7 +1604,7 @@
       alBox.appendChild(el("div", { class: "success", text: "Link created for " + nl.label + " — copy it now; it will not be shown again." }));
       alBox.appendChild(el("div", { class: "toolbar" }, [urlInput, copy, doneBtn]));
     }
-    if (!links.length) alBox.appendChild(el("div", { class: "hint", text: "No access links yet." }));
+    if (!links.length) alBox.appendChild(el("div", { class: "hint", text: "No hand-made links." }));
     else {
       alBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
         el("thead", {}, [el("tr", {}, ["Name", "Created", "Last used", "Uses", "Status", ""].map(function (h) { return el("th", { text: h }); }))]),
@@ -1615,17 +1616,6 @@
             devApi("access_revoke", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not revoke."); });
           });
           var mailBtn = null;
-          if (r.memberNumber && !r.revoked) {
-            mailBtn = el("button", { class: "btn", type: "button", title: "Make a new link and email it to this member" }, ["Email link"]);
-            mailBtn.addEventListener("click", function () {
-              if (!window.confirm("Email " + r.label + " a new sign-in link? (Their current link keeps working unless you revoke it.)")) return;
-              mailBtn.disabled = true;
-              devApi("access_resend", { id: r.id }).then(function (j) {
-                mailBtn.disabled = false;
-                if (j && j.ok) { window.alert(j.message || "Sent."); applyDev(j, false); } else window.alert((j && j.error) || "Could not send the link.");
-              }).catch(function () { mailBtn.disabled = false; window.alert("Could not reach the server. Nothing was sent."); });
-            });
-          }
           var delLinkBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
           delLinkBtn.addEventListener("click", function () {
             if (!window.confirm("Delete the access link for " + r.label + "? It stops working and is removed from this list. This cannot be undone.")) return;
@@ -1636,14 +1626,13 @@
         }))
       ]), "accessLinks")]));
     }
-    acBox.appendChild(alBox);
 
     // Permissions: a general, extensible list of grantable capabilities (today just "Website login"). Each has
     // its own roster checklist -- checking someone approves them for that permission only, by member number;
     // unchecking revokes it (and any sign-in link it issued) immediately. See the Member Permission Workflow.
     var perms = state.dev.permissions || [];
     var pmBox = el("div", { class: "permission-section" }, [el("h4", { text: "Permissions" }),
-      el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. Add a permission below, or rename or delete one; website login is built in." })]);
+      el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. Each row also shows that member's sign-in link. Add a permission below, or rename or delete one; website login is built in." })]);
     function savePerm(key, label, btn) {
       btn.disabled = true;
       devApi("permission_save", { permission: key, label: label }).then(function (j) {
@@ -1688,14 +1677,59 @@
 
       if (!perm.approved.length) sec.appendChild(el("div", { class: "hint", text: "Nobody is approved yet." }));
       else sec.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-        el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Approved", ""].map(function (h) { return el("th", { text: h }); }))]),
+        el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Approved", "Link created", "Last used", "Uses", "Link status", ""].map(function (h) { return el("th", { text: h }); }))]),
         el("tbody", {}, perm.approved.map(function (r) {
+          // This member's sign-in link(s) for this permission, rolled up into one row.
+          var mine = (state.dev.accessLinks || []).filter(function (l) { return String(l.memberNumber) === String(r.memberNumber) && l.permission === perm.key; });
+          var created = null, lastUsed = null, uses = 0, active = false;
+          mine.forEach(function (l) {
+            if (!created || l.createdAt > created) created = l.createdAt;
+            if (l.lastUsedAt && (!lastUsed || l.lastUsedAt > lastUsed)) lastUsed = l.lastUsedAt;
+            uses += l.useCount || 0;
+            if (!l.revoked) active = true;
+          });
+          var status = !mine.length ? "No link" : active ? "Active" : "Revoked";
+          function linkCall(action, payload, btn, doneText) {
+            btn.disabled = true;
+            devApi(action, payload).then(function (j) {
+              btn.disabled = false;
+              if (j && j.ok) { if (doneText) window.alert(j.message || doneText); applyDev(j, false); } else window.alert((j && j.error) || "That did not work.");
+            }).catch(function () { btn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+          }
+          var ident = { memberNumber: r.memberNumber, permission: perm.key };
+          var mailBtn = el("button", { class: "btn", type: "button", title: "Make a new link and email it to this member" }, ["Email link"]);
+          mailBtn.addEventListener("click", function () {
+            if (!window.confirm("Email " + r.name + " a new sign-in link? (Any current link keeps working unless you revoke it.)")) return;
+            linkCall("access_resend", ident, mailBtn, "Sent.");
+          });
+          var btns = [mailBtn];
+          if (active) {
+            var revBtn = el("button", { class: "btn", type: "button" }, ["Revoke link"]);
+            revBtn.addEventListener("click", function () {
+              if (!window.confirm("Revoke " + r.name + "'s sign-in link? It stops working immediately. They stay approved and can request a new one.")) return;
+              linkCall("access_revoke_member", ident, revBtn);
+            });
+            btns.push(revBtn);
+          }
+          if (mine.length) {
+            var delBtn = el("button", { class: "btn", type: "button" }, ["Delete link"]);
+            delBtn.addEventListener("click", function () {
+              if (!window.confirm("Delete " + r.name + "'s sign-in link record? It stops working and is removed from the list. This cannot be undone.")) return;
+              linkCall("access_delete_member", ident, delBtn);
+            });
+            btns.push(delBtn);
+          }
           var rmBtn = el("button", { class: "btn", type: "button" }, ["Remove"]);
           rmBtn.addEventListener("click", function () {
             if (!window.confirm("Remove " + r.name + " from " + perm.label + "? Any sign-in link it issued them stops working immediately.")) return;
             setApproved(r, false, rmBtn);
           });
-          return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt)].map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rmBtn])]));
+          btns.push(rmBtn);
+          var cellsText = [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), created ? fmtDateTime(created) : "", lastUsed ? fmtDateTime(lastUsed) : (mine.length ? "never" : ""), mine.length ? String(uses) : "", status];
+          var tds = cellsText.map(function (c) { return el("td", { text: String(c) }); });
+          var actions = el("td", {}, []);
+          btns.forEach(function (b, i) { if (i) actions.appendChild(document.createTextNode(" ")); actions.appendChild(b); });
+          return el("tr", {}, tds.concat([actions]));
         }))
       ]), "perm-" + perm.key + "-approved")]));
 
@@ -1725,6 +1759,7 @@
       pmBox.appendChild(sec);
     });
     acBox.appendChild(pmBox);
+    acBox.appendChild(alBox);
     view.appendChild(makeCollapsible(acBox, "dev:access-control"));
 
     // Reeder Reward Program: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in

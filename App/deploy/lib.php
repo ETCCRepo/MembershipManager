@@ -648,6 +648,20 @@ function membership_access_delete($id) {
     });
 }
 
+// Removes every link row issued for one member + permission (used by the combined Access Control table).
+function membership_access_delete_for_member($memberNumber, $permission) {
+    $memberNumber = (string)$memberNumber;
+    $file = membership_access_file();
+    return membership_with_lock($file, function () use ($file, $memberNumber, $permission) {
+        $rows = membership_access_read();
+        $kept = array_values(array_filter($rows, function ($r) use ($memberNumber, $permission) {
+            return !(($r['memberNumber'] ?? null) === $memberNumber && ($r['permission'] ?? null) === $permission);
+        }));
+        if (count($kept) === count($rows)) return true;
+        return membership_write_json($file, $kept) ? true : false;
+    });
+}
+
 // Checks a token from the URL. Returns the matching row's label on success (and records the use), else false.
 // hash_equals on every row keeps the comparison constant-time; the list is small (one row per issued link).
 function membership_access_check($token) {

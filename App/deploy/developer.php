@@ -185,9 +185,15 @@ if ($action === 'access_resend') {
     // separately if it may have fallen into the wrong hands).
     $id = (string)($body['id'] ?? '');
     $row = null;
-    foreach (membership_access_read() as $r) { if (($r['id'] ?? '') === $id) { $row = $r; break; } }
-    if (!$row || !empty($row['revoked']) || empty($row['memberNumber']) || empty($row['permission'])) {
-        dev_out(422, ['ok' => false, 'error' => 'Only an active link the member requested themselves can be re-sent. For a link you made by hand, create a new one.']);
+    if ($id !== '') {
+        foreach (membership_access_read() as $r) { if (($r['id'] ?? '') === $id) { $row = $r; break; } }
+        if (!$row || !empty($row['revoked']) || empty($row['memberNumber']) || empty($row['permission'])) {
+            dev_out(422, ['ok' => false, 'error' => 'Only an active link the member requested themselves can be re-sent.']);
+        }
+    } else {
+        // From the combined table: a member + permission, whether or not they already have a link.
+        $row = ['memberNumber' => (string)($body['memberNumber'] ?? ''), 'permission' => (string)($body['permission'] ?? '')];
+        if ($row['memberNumber'] === '' || $row['permission'] === '') dev_out(422, ['ok' => false, 'error' => 'Missing member or permission.']);
     }
     $perms = membership_permissions();
     if (!isset($perms[$row['permission']]) || !membership_permission_check($row['permission'], $row['memberNumber'])) {
@@ -212,6 +218,18 @@ if ($action === 'access_resend') {
     }
     membership_access_request_record($email, $row['permission']);
     dev_out(200, array_merge(dev_status(), ['message' => 'A new link was emailed to ' . $email . '.']));
+}
+
+if ($action === 'access_revoke_member') {
+    $mn = (string)($body['memberNumber'] ?? ''); $pk = (string)($body['permission'] ?? '');
+    if ($mn === '' || $pk === '' || !membership_access_revoke_for_member($mn, $pk)) dev_out(500, ['ok' => false, 'error' => 'Could not revoke that link.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Sign-in link revoked.']));
+}
+
+if ($action === 'access_delete_member') {
+    $mn = (string)($body['memberNumber'] ?? ''); $pk = (string)($body['permission'] ?? '');
+    if ($mn === '' || $pk === '' || !membership_access_delete_for_member($mn, $pk)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that link.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Sign-in link deleted.']));
 }
 
 if ($action === 'access_revoke') {
