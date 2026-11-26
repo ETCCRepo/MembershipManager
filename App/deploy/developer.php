@@ -28,8 +28,8 @@ function dev_status() {
     $out['syncLog'] = membership_sync_log_read(60);
     $out['accessLinks'] = membership_access_list();
     $out['permissions'] = array_map(function ($key, $label) {
-        return ['key' => $key, 'label' => $label, 'approved' => membership_permission_list($key)];
-    }, array_keys(MEMBERSHIP_PERMISSIONS), array_values(MEMBERSHIP_PERMISSIONS));
+        return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key)];
+    }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [
@@ -107,11 +107,24 @@ if ($action === 'permission_set') {
     $key = (string)($body['permission'] ?? '');
     $memberNumber = (string)($body['memberNumber'] ?? '');
     $approve = !empty($body['approved']);
-    if (!isset(MEMBERSHIP_PERMISSIONS[$key])) dev_out(422, ['ok' => false, 'error' => 'Unknown permission.']);
+    $perms = membership_permissions();
+    if (!isset($perms[$key])) dev_out(422, ['ok' => false, 'error' => 'Unknown permission.']);
     if ($memberNumber === '') dev_out(422, ['ok' => false, 'error' => 'Missing member number.']);
     $ok = $approve ? membership_permission_approve($key, $memberNumber) : membership_permission_revoke($key, $memberNumber);
     if (!$ok) dev_out(500, ['ok' => false, 'error' => 'Could not save that change.']);
-    dev_out(200, array_merge(dev_status(), ['message' => $approve ? 'Approved for ' . MEMBERSHIP_PERMISSIONS[$key] . '.' : 'Removed from ' . MEMBERSHIP_PERMISSIONS[$key] . ' (any sign-in link it issued was also revoked).']));
+    dev_out(200, array_merge(dev_status(), ['message' => $approve ? 'Approved for ' . $perms[$key] . '.' : 'Removed from ' . $perms[$key] . ' (any sign-in link it issued was also revoked).']));
+}
+
+if ($action === 'permission_save') {
+    $key = isset($body['permission']) && $body['permission'] !== '' ? (string)$body['permission'] : null;
+    list($newKey, $err) = membership_permission_define($key, $body['label'] ?? '');
+    if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
+    dev_out(200, array_merge(dev_status(), ['message' => $key === null ? 'Permission added.' : 'Permission renamed.']));
+}
+
+if ($action === 'permission_delete') {
+    if (!membership_permission_delete((string)($body['permission'] ?? ''))) dev_out(422, ['ok' => false, 'error' => 'That permission cannot be deleted.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Permission deleted. Its approved list and sign-in links were removed.']));
 }
 
 if ($action === 'access_create') {

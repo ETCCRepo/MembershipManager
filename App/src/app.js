@@ -1518,9 +1518,38 @@
     // unchecking revokes it (and any sign-in link it issued) immediately. See the Member Permission Workflow.
     var perms = state.dev.permissions || [];
     var pmBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Permissions" }),
-      el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. More permissions can be added later; website login is the first." })]);
+      el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. Add a permission below, or rename or delete one; website login is built in." })]);
+    function savePerm(key, label, btn) {
+      btn.disabled = true;
+      devApi("permission_save", { permission: key, label: label }).then(function (j) {
+        btn.disabled = false;
+        if (j && j.ok) applyDev(j, true); else window.alert((j && j.error) || "Could not save that change.");
+      }).catch(function () { btn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+    }
+    var newPerm = el("input", { type: "text", placeholder: "New permission name, e.g. Car show manager", "aria-label": "New permission name", maxlength: "60", style: "width:100%;max-width:360px" });
+    var addPermBtn = el("button", { class: "btn primary", type: "button" }, ["Add permission"]);
+    addPermBtn.addEventListener("click", function () { if (newPerm.value.trim()) savePerm(null, newPerm.value, addPermBtn); });
+    pmBox.appendChild(el("div", { class: "toolbar" }, [newPerm, addPermBtn]));
     perms.forEach(function (perm) {
-      var sec = el("div", { class: "permission-section" }, [el("h4", { text: perm.label })]);
+      var renameBtn = el("button", { class: "btn", type: "button" }, ["Rename"]);
+      renameBtn.addEventListener("click", function () {
+        var n = window.prompt("New name for this permission:", perm.label);
+        if (n !== null && n.trim() && n.trim() !== perm.label) savePerm(perm.key, n, renameBtn);
+      });
+      var headBtns = [renameBtn];
+      if (!perm.builtin) {
+        var delBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
+        delBtn.addEventListener("click", function () {
+          if (!window.confirm("Delete the permission \"" + perm.label + "\"? Its approved list is removed and every sign-in link it issued stops working. This cannot be undone.")) return;
+          delBtn.disabled = true;
+          devApi("permission_delete", { permission: perm.key }).then(function (j) {
+            delBtn.disabled = false;
+            if (j && j.ok) applyDev(j, true); else window.alert((j && j.error) || "Could not delete it.");
+          }).catch(function () { delBtn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+        });
+        headBtns.push(delBtn);
+      }
+      var sec = el("div", { class: "permission-section" }, [el("h4", { text: perm.label }), el("div", { class: "toolbar" }, headBtns)]);
       var approvedByNumber = {};
       perm.approved.forEach(function (r) { approvedByNumber[r.memberNumber] = r; });
 

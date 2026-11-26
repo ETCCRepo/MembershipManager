@@ -365,7 +365,81 @@ function membership_login_success($via = 'password') {
 // anything a browser or ClubExpress page sends; it is only ever a deliberate, visible, revocable admin action
 // here. Each permission's approved members are tracked by MEMBER NUMBER (not email), so approval survives a
 // member's email changing on a later ClubExpress import -- the email is always looked up live from the roster.
-const MEMBERSHIP_PERMISSIONS = ['website_login' => 'Website login'];
+// 'website_login' is built in (it can be renamed, not deleted); any others are added from Developer -> Permissions
+// and stored in data/permission-defs.json as [{key, label}].
+const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Website login'];
+
+function membership_permission_defs_file() { return membership_data_dir() . '/permission-defs.json'; }
+
+// key => label for every permission that currently exists.
+function membership_permissions() {
+    $out = MEMBERSHIP_BUILTIN_PERMISSIONS;
+    $rows = membership_read_json(membership_permission_defs_file(), []);
+    if (is_array($rows)) {
+        foreach ($rows as $r) {
+            $k = (string)($r['key'] ?? '');
+            if ($k !== '' && preg_match('/^[a-z0-9_]+$/', $k) && trim((string)($r['label'] ?? '')) !== '') $out[$k] = (string)$r['label'];
+        }
+    }
+    return $out;
+}
+
+// Adds a permission (key null -> made from the label) or renames an existing one (key given). Returns
+// [key, errorMessage]; errorMessage is '' on success.
+function membership_permission_define($key, $label) {
+    $label = trim(preg_replace('/\s+/', ' ', (string)$label));
+    if ($label === '' || strlen($label) > 60) return [null, 'Give the permission a name (up to 60 characters).'];
+    $file = membership_permission_defs_file();
+    $result = [null, 'Could not save that change.'];
+    membership_with_lock($file, function () use ($file, $key, $label, &$result) {
+        $rows = membership_read_json($file, []);
+        if (!is_array($rows)) $rows = [];
+        $all = membership_permissions();
+        foreach ($all as $k => $l) {
+            if ($k !== $key && strcasecmp($l, $label) === 0) { $result = [null, 'A permission with that name already exists.']; return false; }
+        }
+        if ($key !== null) {
+            if (!isset($all[$key])) { $result = [null, 'Unknown permission.']; return false; }
+            $found = false;
+            foreach ($rows as &$r) { if (($r['key'] ?? '') === $key) { $r['label'] = $label; $found = true; } }
+            unset($r);
+            if (!$found) $rows[] = ['key' => $key, 'label' => $label];
+        } else {
+            $base = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($label)), '_');
+            if ($base === '') $base = 'permission';
+            $base = substr($base, 0, 40);
+            $key = $base; $n = 2;
+            while (isset($all[$key])) { $key = $base . '_' . $n++; }
+            $rows[] = ['key' => $key, 'label' => $label];
+        }
+        if (!membership_write_json($file, $rows)) return false;
+        $result = [$key, ''];
+        return true;
+    });
+    return $result;
+}
+
+// Deletes a custom permission: its definition, its approved list, and every sign-in link it issued.
+function membership_permission_delete($key) {
+    if (isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]) || !isset(membership_permissions()[$key])) return false;
+    $file = membership_permission_defs_file();
+    $ok = membership_with_lock($file, function () use ($file, $key) {
+        $rows = membership_read_json($file, []);
+        $kept = array_values(array_filter(is_array($rows) ? $rows : [], function ($r) use ($key) { return ($r['key'] ?? '') !== $key; }));
+        return membership_write_json($file, $kept) ? true : false;
+    });
+    if (!$ok) return false;
+    $pf = membership_permission_file($key);
+    if (is_file($pf)) @unlink($pf);
+    $af = membership_access_file();
+    membership_with_lock($af, function () use ($af, $key) {
+        $rows = membership_access_read();
+        foreach ($rows as &$r) { if (($r['permission'] ?? null) === $key) $r['revoked'] = true; }
+        unset($r);
+        return membership_write_json($af, $rows) ? true : false;
+    });
+    return true;
+}
 
 function membership_permission_file($key) {
     return membership_data_dir() . '/permission-' . preg_replace('/[^a-z0-9_]/', '', (string)$key) . '.json';
@@ -395,7 +469,7 @@ function membership_permission_list($key) {
 
 function membership_permission_approve($key, $memberNumber) {
     $memberNumber = trim((string)$memberNumber);
-    if (!isset(MEMBERSHIP_PERMISSIONS[$key]) || $memberNumber === '') return false;
+    if (!isset(membership_permissions()[$key]) || $memberNumber === '') return false;
     $file = membership_permission_file($key);
     return membership_with_lock($file, function () use ($file, $memberNumber) {
         $rows = membership_read_json($file, []);

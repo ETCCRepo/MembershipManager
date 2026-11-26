@@ -14,6 +14,7 @@ $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
 $result = null; // 'declined' | 'sent' | null (show the form)
 $errors = [];
+$permissions = membership_permissions();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $wait = membership_login_lockout_remaining('getaccess:' . $ip);
@@ -22,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         $permission = (string)($_POST['permission'] ?? '');
         $email = trim((string)($_POST['email'] ?? ''));
-        if (!isset(MEMBERSHIP_PERMISSIONS[$permission])) {
+        if (!isset($permissions[$permission])) {
             $errors[] = 'Choose what you need access to.';
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Enter a valid email address.';
@@ -48,7 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $errors[] = 'Could not create a sign-in link right now — please try again in a moment.';
                     } else {
                         $url = membership_reset_base_url('') . '?access=' . $token;
-                        $what = MEMBERSHIP_PERMISSIONS[$permission];
+                        $what = $permissions[$permission];
                         $body = "A sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
                             "Use it here:\n" . $url . "\n\n" .
                             "This link signs you in without a password and keeps working on this device until it is revoked. " .
@@ -67,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $options = '';
-foreach (MEMBERSHIP_PERMISSIONS as $key => $label) {
+foreach ($permissions as $key => $label) {
     $options .= '<option value="' . $h($key) . '">' . $h($label) . '</option>';
 }
 
