@@ -167,7 +167,7 @@
     state.secKeys = [];
     app.appendChild(buildTabs());
     var view = state.tab === "members" ? buildMembersView() :
-      state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
+      state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "access" ? buildAccessView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
     if (state.secKeys.length >= 5) view.insertBefore(sectionControls(), view.firstChild);
     app.appendChild(view);
     renderListModal();
@@ -175,7 +175,7 @@
     renderChartPage();
   }
   function buildTabs() {
-    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"], ["reeder", "Reeder Rewards"]];
+    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"], ["reeder", "Reeder Rewards"], ["access", "Access Control"]];
     var bar = el("div", { class: "tabs no-print", role: "tablist" }, tabs.map(function (t) {
       var d = el("div", { class: "tab" + (state.tab === t[0] ? " active" : ""), text: t[1], role: "tab", tabindex: "0" });
       d.addEventListener("click", function () { selectTab(t[0]); });
@@ -832,6 +832,49 @@
     return view;
   }
 
+  // Emails a server-built plain-text copy of a list. Needs the Developer menu unlocked (the server enforces it).
+  function emailReport(which) {
+    if (!state.dev.unlocked) { window.alert("Unlock the Developer menu first (Developer tab), then try again."); return; }
+    var to = window.prompt("Email this list to (leave blank to send it to the developer mailbox):", "");
+    if (to === null) return;
+    devApi("report_email", { report: which, to: to.trim() }).then(function (j) {
+      window.alert(j && j.ok ? (j.message || "Sent.") : ((j && j.error) || "Could not send the email."));
+    }).catch(function () { window.alert("Could not reach the server. Nothing was sent."); });
+  }
+  function reportButtons(which, onExport) {
+    var pr = el("button", { class: "btn", type: "button" }, ["🖨 Print"]);
+    pr.addEventListener("click", function () { window.print(); });
+    var ex = el("button", { class: "btn", type: "button" }, ["⬇ Export"]);
+    ex.addEventListener("click", onExport);
+    var em = el("button", { class: "btn", type: "button" }, ["✉ Email"]);
+    em.addEventListener("click", function () { emailReport(which); });
+    return [pr, ex, em];
+  }
+
+  // ---------- Access Control tab ----------
+  // Every member with any kind of access (approved for at least one permission). Only shown once the Developer
+  // menu is unlocked, because the server sends who is approved for what only then.
+  function buildAccessView() {
+    var view = el("div", { class: "view" });
+    var rows = state.dev.accessReport;
+    if (!state.dev.unlocked || !rows) {
+      var go = el("button", { class: "btn primary", type: "button" }, ["Open Developer menu"]);
+      go.addEventListener("click", function () { openDeveloper(); });
+      view.appendChild(el("div", { class: "panel empty-state" }, [el("p", { text: "Who has access is shown once the Developer menu is unlocked." }), go]));
+      return view;
+    }
+    var header = ["Name", "Member #", "Email", "Permissions", "Active links", "Last sign-in"];
+    function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never"]; }
+    function exportCsv() { download("access-control.csv", I.toCsv(header, rows.map(cells))); }
+    view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " with access" }), el("span", { class: "spacer" })].concat(reportButtons("access", exportCsv))));
+    if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Developer → Access Control." })); return view; }
+    view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, rows.map(function (r) { return el("tr", {}, cells(r).map(function (c, i) { return el("td", { class: i === 1 ? "num" : "", text: c }); })); }))
+    ]), "access-tab")]));
+    return view;
+  }
+
   // ---------- Reeder Rewards Program ----------
   // Members who opted in to the Reeder Chevrolet rewards program, with their opt-in date. Managed in Developer.
   function buildReederView() {
@@ -841,18 +884,18 @@
     var rows = state.reeder.map(function (r) { return { m: byNumber[String(r.memberNumber)], r: r}; })
       .filter(function (x) { return x.m; })
       .sort(function (a, b) { return String(b.r.addedAt || "").localeCompare(String(a.r.addedAt || "")); });
-    var exp = el("button", { class: "btn" }, ["⬇ Export"]);
-    var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " in the program" }), el("span", { class: "spacer" }), exp]);
+    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-in date"];
+    function cells(x) {
+      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : ""];
+    }
+    var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " in the program" }), el("span", { class: "spacer" })]
+      .concat(reportButtons("reeder", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); })));
     view.appendChild(toolbar);
     if (!rows.length) {
       var go = el("button", { class: "btn primary", type: "button" }, ["Add members (Developer → Reeder Reward Program)"]);
       go.addEventListener("click", function () { openDeveloper(); });
       view.appendChild(el("div", { class: "panel empty-state" }, [el("p", { text: "No members have opted in to the Reeder Rewards Program yet." }), go]));
       return view;
-    }
-    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-in date"];
-    function cells(x) {
-      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : ""];
     }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
       el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
@@ -862,7 +905,6 @@
         return tr;
       }))
     ]), "reeder-tab")]));
-    exp.addEventListener("click", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); });
     return view;
   }
 
@@ -1234,6 +1276,7 @@
       if (j.syncLog) state.dev.syncLog = j.syncLog;
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
+      if (j.accessReport) state.dev.accessReport = j.accessReport;
       if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
@@ -1764,7 +1807,7 @@
 
   function init() {
     var h = (location.hash || "").replace("#", "");
-    if (["dashboard", "renewals", "meeting", "members", "reeder"].indexOf(h) !== -1) state.tab = h;
+    if (["dashboard", "renewals", "meeting", "members", "reeder", "access"].indexOf(h) !== -1) state.tab = h;
     buildHeaderMenu();
     renderViews();
   }

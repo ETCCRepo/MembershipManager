@@ -1245,3 +1245,51 @@ function membership_reeder_notify($memberNumber) {
         if ($send) membership_reeder_send($member, $set['toEmail']);
     } catch (Throwable $e) { /* never block a sign-in */ }
 }
+
+
+// ---- Access Control report: every member with ANY kind of access (approved for at least one permission), with
+// their permissions and active self-issued sign-in links. Used by the Access Control tab and the emailed copy.
+function membership_access_report() {
+    $by = [];
+    foreach (membership_permissions() as $key => $label) {
+        foreach (membership_permission_list($key) as $r) {
+            $n = (string)$r['memberNumber'];
+            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null];
+            $by[$n]['permissions'][] = $label;
+        }
+    }
+    foreach (membership_access_read() as $l) {
+        $n = (string)($l['memberNumber'] ?? '');
+        if ($n === '' || !isset($by[$n]) || !empty($l['revoked'])) continue;
+        $by[$n]['links']++;
+        $used = $l['lastUsedAt'] ?? null;
+        if ($used && (!$by[$n]['lastUsedAt'] || $used > $by[$n]['lastUsedAt'])) $by[$n]['lastUsedAt'] = $used;
+    }
+    $rows = array_values($by);
+    usort($rows, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+    return $rows;
+}
+
+function membership_report_date($iso) {
+    if (!$iso) return '';
+    try { return (new DateTime($iso))->setTimezone(new DateTimeZone('America/New_York'))->format('n/j/Y g:i A'); } catch (Throwable $e) { return ''; }
+}
+
+// Plain-text copy of a list, for email. $which: 'access' or 'reeder'. Returns [subject, body].
+function membership_report_text($which) {
+    if ($which === 'reeder') {
+        $rows = membership_reeder_list();
+        $lines = ['Reeder Rewards Program members (' . count($rows) . ')', ''];
+        foreach ($rows as $r) $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | opted in ' . membership_report_date($r['addedAt']);
+        if (!$rows) $lines[] = 'Nobody has opted in yet.';
+        return ['ETCC Membership Manager — Reeder Rewards Program members', implode("\n", $lines) . "\n"];
+    }
+    $rows = membership_access_report();
+    $lines = ['Members with access (' . count($rows) . ')', ''];
+    foreach ($rows as $r) {
+        $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . implode(', ', $r['permissions']) .
+            ' | active links: ' . $r['links'] . ($r['lastUsedAt'] ? ' | last sign-in ' . membership_report_date($r['lastUsedAt']) : '');
+    }
+    if (!$rows) $lines[] = 'Nobody has been approved for any permission yet.';
+    return ['ETCC Membership Manager — Access Control list', implode("\n", $lines) . "\n"];
+}

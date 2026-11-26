@@ -30,6 +30,7 @@ function dev_status() {
     $out['permissions'] = array_map(function ($key, $label) {
         return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key)];
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
+    $out['accessReport'] = membership_access_report();
     $out['reeder'] = ['members' => membership_reeder_list(), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
@@ -155,6 +156,17 @@ if ($action === 'reeder_test') {
     $r = membership_reeder_send($sample, membership_mail_recipient());
     if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The test email could not be sent.']);
     dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the developer mailbox (not to Reeder).']));
+}
+
+if ($action === 'report_email') {
+    $which = (string)($body['report'] ?? '') === 'reeder' ? 'reeder' : 'access';
+    $to = trim((string)($body['to'] ?? ''));
+    if ($to === '') $to = membership_mail_recipient();
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) dev_out(422, ['ok' => false, 'error' => 'That is not a valid email address.']);
+    list($subject, $text) = membership_report_text($which);
+    $r = membership_send_mail($to, $subject, $text);
+    if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The email could not be sent.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Emailed to ' . $to . '.', 'emailedTo' => $to]));
 }
 
 if ($action === 'access_create') {
