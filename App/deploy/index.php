@@ -36,6 +36,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
     exit;
 }
 
+// A member access link (?access=TOKEN): signs in at the normal level, same throttle as the password, then
+// redirects to drop the token from the URL/history/Referer header.
+if (!membership_is_authenticated() && isset($_GET['access'])) {
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $wait = membership_login_lockout_remaining('access:' . $ip);
+    if ($wait === 0) {
+        $label = membership_access_check((string)$_GET['access']);
+        membership_login_record('access:' . $ip, $label !== false);
+        if ($label !== false) {
+            membership_login_success('link:' . $label);
+            header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
+            exit;
+        }
+    }
+}
+
 if (!membership_is_authenticated()) {
     readfile(__DIR__ . '/_login.html');
     exit;

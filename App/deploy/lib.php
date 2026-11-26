@@ -347,10 +347,77 @@ function membership_site_version() {
     return (int)($a['siteVersion'] ?? 0);
 }
 
-function membership_login_success() {
+function membership_login_success($via = 'password') {
     session_regenerate_id(true);
     $_SESSION['membership_authenticated'] = true;
     $_SESSION['membership_auth_version'] = membership_site_version();
+    $_SESSION['membership_auth_via'] = $via; // 'password' or a member-access link's label, for the dashboard
+}
+
+// ---- Member access links: a named, revocable link (?access=TOKEN) that signs a member straight into the
+// website without the shared password -- for a member whose identity was already confirmed elsewhere (e.g.
+// a page only logged-in members can reach on the club's ClubExpress site). Only each token's SHA-256 hash is
+// stored, the same as the password-reset tokens; a leaked or revoked link affects only the one member it was
+// made for. Access links sign in at the normal (non-Developer) level and never grant the Developer menu.
+function membership_access_file() {
+    return membership_data_dir() . '/member-access.json';
+}
+
+function membership_access_read() {
+    $rows = membership_read_json(membership_access_file(), []);
+    return is_array($rows) ? $rows : [];
+}
+
+// Everything except the token hash -- safe to show in the Developer menu.
+function membership_access_list() {
+    return array_values(array_map(function ($r) {
+        return ['id' => $r['id'], 'label' => $r['label'], 'createdAt' => $r['createdAt'],
+            'lastUsedAt' => $r['lastUsedAt'] ?? null, 'useCount' => $r['useCount'] ?? 0, 'revoked' => !empty($r['revoked'])];
+    }, membership_access_read()));
+}
+
+// Creates a new link for $label and returns the one-time token, or false.
+function membership_access_create($label) {
+    $label = trim((string)$label);
+    if ($label === '') return false;
+    $token = 'mmaccess_' . bin2hex(random_bytes(24));
+    $file = membership_access_file();
+    $ok = membership_with_lock($file, function () use ($file, $label, $token) {
+        $rows = membership_access_read();
+        $rows[] = ['id' => bin2hex(random_bytes(8)), 'label' => $label, 'hash' => hash('sha256', $token),
+            'createdAt' => gmdate('c'), 'lastUsedAt' => null, 'useCount' => 0, 'revoked' => false];
+        return membership_write_json($file, $rows);
+    });
+    return $ok ? $token : false;
+}
+
+function membership_access_revoke($id) {
+    $file = membership_access_file();
+    return membership_with_lock($file, function () use ($file, $id) {
+        $rows = membership_access_read();
+        $found = false;
+        foreach ($rows as &$r) { if ($r['id'] === $id) { $r['revoked'] = true; $found = true; } }
+        return $found ? (membership_write_json($file, $rows) ? true : false) : false;
+    });
+}
+
+// Checks a token from the URL. Returns the matching row's label on success (and records the use), else false.
+// hash_equals on every row keeps the comparison constant-time; the list is small (one row per issued link).
+function membership_access_check($token) {
+    if (!is_string($token) || strlen($token) < 20) return false;
+    $want = hash('sha256', $token);
+    $file = membership_access_file();
+    return membership_with_lock($file, function () use ($file, $want) {
+        $rows = membership_access_read();
+        foreach ($rows as &$r) {
+            if (!empty($r['revoked']) || !hash_equals($r['hash'], $want)) continue;
+            $r['lastUsedAt'] = gmdate('c');
+            $r['useCount'] = (int)($r['useCount'] ?? 0) + 1;
+            membership_write_json($file, $rows);
+            return $r['label'];
+        }
+        return false;
+    });
 }
 
 function membership_is_authenticated() {

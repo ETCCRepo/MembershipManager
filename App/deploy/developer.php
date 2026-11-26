@@ -26,6 +26,7 @@ function dev_status() {
     $out['mail'] = ['smtp' => (membership_smtp_config() !== null), 'to' => substr($to, 0, 1) . '***' . substr($to, (int)strrpos($to, '@'))];
     if (!$out['unlocked']) return $out;
     $out['syncLog'] = membership_sync_log_read(60);
+    $out['accessLinks'] = membership_access_list();
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [
@@ -97,6 +98,22 @@ if ($action === 'change_site_password') {
     // Every other browser is signed out; keep this one signed in.
     $_SESSION['membership_auth_version'] = (int)($saved['siteVersion'] ?? 0);
     dev_out(200, array_merge(dev_status(), ['message' => 'Website login password changed. Everyone else has been signed out.']));
+}
+
+if ($action === 'access_create') {
+    $label = trim((string)($body['label'] ?? ''));
+    if ($label === '') dev_out(422, ['ok' => false, 'error' => 'Give the link a name (whose it is).']);
+    $token = membership_access_create($label);
+    if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create the link. Nothing was changed.']);
+    $url = membership_reset_base_url('') . '?access=' . $token;
+    dev_out(200, array_merge(dev_status(), ['accessUrl' => $url, 'accessLabel' => $label,
+        'message' => 'New access link for ' . $label . ' — copy it now; it will not be shown again.']));
+}
+
+if ($action === 'access_revoke') {
+    $id = (string)($body['id'] ?? '');
+    if ($id === '' || !membership_access_revoke($id)) dev_out(500, ['ok' => false, 'error' => 'Could not revoke that link.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Access link revoked.']));
 }
 
 if ($action === 'test_email') {

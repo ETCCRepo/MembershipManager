@@ -1171,6 +1171,7 @@
       if (j.sync) { state.sync = j.sync; state.dev.sync = j.sync; }
       if (j.mail) state.dev.mail = j.mail;
       if (j.syncLog) state.dev.syncLog = j.syncLog;
+      if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1463,6 +1464,53 @@
       ]), "syncLog")]));
     }
     view.appendChild(makeCollapsible(syBox, "dev:sync"));
+
+    // Member access links: a named, revocable "?access=TOKEN" link that signs someone straight in at the normal
+    // (non-Developer) level, for a member already identified elsewhere (e.g. logged into the club's ClubExpress
+    // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
+    // it any time.
+    var links = state.dev.accessLinks || [];
+    var alBox = el("div", { class: "panel pw-form" }, [el("h3", { text: "Member access links" }),
+      el("div", { class: "hint", text: "A named link that signs one person in without the website password -- for someone already verified elsewhere. Each link is its own long random code; only its hash is stored here, so revoking one never affects the others." })]);
+    var alLabel = el("input", { type: "text", placeholder: "Who is this for? (e.g. Jane Smith)", "aria-label": "Access link label", maxlength: "100" });
+    var alCreate = el("button", { class: "btn primary", type: "button" }, ["Create link"]);
+    var alMsg = el("div", { class: "hint", role: "status" });
+    alCreate.addEventListener("click", function () {
+      var label = alLabel.value.trim();
+      if (!label) { alMsg.className = "errors"; alMsg.textContent = "Give the link a name."; return; }
+      alCreate.disabled = true; alMsg.className = "hint"; alMsg.textContent = "Creating…";
+      devApi("access_create", { label: label }).then(function (j) {
+        alCreate.disabled = false;
+        if (j && j.ok) {
+          applyDev(j, false); alLabel.value = "";
+          alMsg.className = "success"; alMsg.textContent = "Link created for " + j.accessLabel + " — copy it now; it will not be shown again.";
+          var urlInput = el("input", { type: "text", readonly: "readonly", value: j.accessUrl, "aria-label": "New access link", style: "width:100%;font-family:monospace" });
+          urlInput.addEventListener("focus", function () { urlInput.select(); });
+          var copy = el("button", { class: "btn", type: "button" }, ["Copy"]);
+          copy.addEventListener("click", function () { try { navigator.clipboard.writeText(j.accessUrl); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
+          alBox.insertBefore(el("div", { class: "toolbar" }, [urlInput, copy]), alMsg);
+        } else { alMsg.className = "errors"; alMsg.textContent = (j && j.error) || "Could not create the link."; }
+      }).catch(function () { alCreate.disabled = false; alMsg.className = "errors"; alMsg.textContent = "Could not reach the server. Nothing was changed."; });
+    });
+    alBox.appendChild(el("div", { class: "toolbar" }, [alLabel, alCreate]));
+    alBox.appendChild(alMsg);
+    if (!links.length) alBox.appendChild(el("div", { class: "hint", text: "No access links yet." }));
+    else {
+      alBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+        el("thead", {}, [el("tr", {}, ["Name", "Created", "Last used", "Uses", "Status", ""].map(function (h) { return el("th", { text: h }); }))]),
+        el("tbody", {}, links.map(function (r) {
+          var revokeBtn = el("button", { class: "btn", type: "button" }, ["Revoke"]);
+          if (r.revoked) revokeBtn.disabled = true;
+          revokeBtn.addEventListener("click", function () {
+            if (!window.confirm("Revoke the access link for " + r.label + "? It will stop working immediately.")) return;
+            devApi("access_revoke", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not revoke."); });
+          });
+          return el("tr", {}, [r.label, fmtDateTime(r.createdAt), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", String(r.useCount || 0), r.revoked ? "Revoked" : "Active"]
+            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [revokeBtn])]));
+        }))
+      ]), "accessLinks")]));
+    }
+    view.appendChild(makeCollapsible(alBox, "dev:access"));
 
     view.appendChild(makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system"));
     setTimeout(renderSystemCheck, 0);
