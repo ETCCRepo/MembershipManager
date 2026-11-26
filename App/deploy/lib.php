@@ -1210,25 +1210,33 @@ function membership_reeder_list() {
         $m = $byNumber[(string)$r['memberNumber']] ?? null;
         if (!$m) continue;
         $out[] = ['memberNumber' => $r['memberNumber'], 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')),
-            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'lastNotifiedAt' => $r['lastNotifiedAt'] ?? null];
+            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'lastNotifiedAt' => $r['lastNotifiedAt'] ?? null,
+            'optedOutAt' => $r['optedOutAt'] ?? null];
     }
     return $out;
 }
 
+// Opts a member in (or back in), or opts them out. An opt-out keeps the entry (marked optedOutAt) so the Reeder Rewards
+// tab still shows who left; opting back in clears it and restarts the opt-in date.
 function membership_reeder_set($memberNumber, $enrolled) {
     $memberNumber = trim((string)$memberNumber);
     if ($memberNumber === '') return false;
     $file = membership_reeder_members_file();
     return membership_with_lock($file, function () use ($file, $memberNumber, $enrolled) {
         $rows = membership_reeder_rows();
-        $has = false;
-        foreach ($rows as $r) { if ((string)$r['memberNumber'] === $memberNumber) $has = true; }
+        $idx = null;
+        foreach ($rows as $i => $r) { if ((string)$r['memberNumber'] === $memberNumber) $idx = $i; }
         if ($enrolled) {
-            if ($has) return true;
-            $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
+            if ($idx === null) {
+                $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
+            } else {
+                if (empty($rows[$idx]['optedOutAt'])) return true; // already in
+                unset($rows[$idx]['optedOutAt']);
+                $rows[$idx]['addedAt'] = gmdate('c');
+            }
         } else {
-            if (!$has) return true;
-            $rows = array_values(array_filter($rows, function ($r) use ($memberNumber) { return (string)$r['memberNumber'] !== $memberNumber; }));
+            if ($idx === null || !empty($rows[$idx]['optedOutAt'])) return true; // nothing to do
+            $rows[$idx]['optedOutAt'] = gmdate('c');
         }
         return membership_write_json($file, $rows) ? true : false;
     });
@@ -1237,7 +1245,9 @@ function membership_reeder_set($memberNumber, $enrolled) {
 function membership_reeder_is_enrolled($memberNumber) {
     $memberNumber = trim((string)$memberNumber);
     if ($memberNumber === '') return false;
-    foreach (membership_reeder_rows() as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; }
+    foreach (membership_reeder_rows() as $r) {
+        if ((string)$r['memberNumber'] === $memberNumber) return empty($r['optedOutAt']);
+    }
     return false;
 }
 
@@ -1326,8 +1336,8 @@ function membership_report_date($iso) {
 function membership_report_text($which) {
     if ($which === 'reeder') {
         $rows = membership_reeder_list();
-        $lines = ['Reeder Rewards Program members (' . count($rows) . ')', ''];
-        foreach ($rows as $r) $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | opted in ' . membership_report_date($r['addedAt']);
+        $lines = ['Reeder Rewards Program members (' . count($rows) . ', including opted out)', ''];
+        foreach ($rows as $r) $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | opted in ' . membership_report_date($r['addedAt']) . ($r['optedOutAt'] ? ' | OPTED OUT ' . membership_report_date($r['optedOutAt']) : '');
         if (!$rows) $lines[] = 'Nobody has opted in yet.';
         return ['ETCC Membership Manager — Reeder Rewards Program members', implode("\n", $lines) . "\n"];
     }

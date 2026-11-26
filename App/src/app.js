@@ -771,9 +771,9 @@
         columns = columns.concat([{ key: "perm:" + perm.key, label: perm.label, perm: true }]);
       });
     }
-    if (state.reeder.length) {
+    if (state.reeder.some(function (r) { return !r.optedOutAt; })) {
       var rwSet = {};
-      state.reeder.forEach(function (r) { rwSet[String(r.memberNumber)] = true; });
+      state.reeder.forEach(function (r) { if (!r.optedOutAt) rwSet[String(r.memberNumber)] = true; });
       permHas["perm:__reeder"] = rwSet;
       columns = columns.concat([{ key: "perm:__reeder", label: "Reeder Rewards", perm: true }]);
     }
@@ -881,11 +881,11 @@
     var rows = state.reeder.map(function (r) { return { m: byNumber[String(r.memberNumber)], r: r}; })
       .filter(function (x) { return x.m; })
       .sort(function (a, b) { return String(b.r.addedAt || "").localeCompare(String(a.r.addedAt || "")); });
-    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-in date"];
+    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-in date", "Status", "Opt-out date"];
     function cells(x) {
-      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : ""];
+      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : "", x.r.optedOutAt ? "Opted out" : "Opted in", x.r.optedOutAt ? fmtDateTime(x.r.optedOutAt) : ""];
     }
-    var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " in the program" }), el("span", { class: "spacer" })]
+    var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.filter(function (x) { return !x.r.optedOutAt; }).length + " in the program, " + rows.filter(function (x) { return x.r.optedOutAt; }).length + " opted out" }), el("span", { class: "spacer" })]
       .concat(reportButtons("reeder", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); })));
     view.appendChild(toolbar);
     if (!rows.length) {
@@ -1272,7 +1272,7 @@
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
       if (j.accessReport) state.dev.accessReport = j.accessReport;
-      if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt }; }); }
+      if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1760,19 +1760,26 @@
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest]));
     rwBox.appendChild(rwMsg);
 
-    rwBox.appendChild(el("h4", { text: "Members in the program (" + rw.members.length + ")" }));
+    var rwIn = rw.members.filter(function (r) { return !r.optedOutAt; });
+    rwBox.appendChild(el("h4", { text: "Members in the program (" + rwIn.length + (rw.members.length > rwIn.length ? ", " + (rw.members.length - rwIn.length) + " opted out" : "") + ")" }));
     var rwEnrolled = {};
-    rw.members.forEach(function (r) { rwEnrolled[r.memberNumber] = r; });
+    rw.members.forEach(function (r) { if (!r.optedOutAt) rwEnrolled[r.memberNumber] = r; });
     if (!rw.members.length) rwBox.appendChild(el("div", { class: "hint", text: "Nobody has opted in yet." }));
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Added", "Last email to Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opted in", "Status", "Last email to Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rw.members.map(function (r) {
-        var rm = el("button", { class: "btn", type: "button" }, ["Remove"]);
-        rm.addEventListener("click", function () {
-          if (!window.confirm("Remove " + r.name + " from the Reeder Reward Program?")) return;
-          rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, "Removed " + r.name + " from the program.");
-        });
-        return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
+        var rm;
+        if (r.optedOutAt) {
+          rm = el("button", { class: "btn", type: "button" }, ["Opt in again"]);
+          rm.addEventListener("click", function () { rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: true }, rm, r.name + " opted back in."); });
+        } else {
+          rm = el("button", { class: "btn", type: "button" }, ["Opt out"]);
+          rm.addEventListener("click", function () {
+            if (!window.confirm("Opt " + r.name + " out of the Reeder Reward Program? They stay listed on the Reeder Rewards tab as opted out, and no more emails are sent to Reeder when they sign in.")) return;
+            rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, r.name + " opted out.");
+          });
+        }
+        return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.optedOutAt ? "Opted out " + fmtDateTime(r.optedOutAt) : "Opted in", r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
           .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm])]));
       }))
     ]), "reeder-members")]));
