@@ -1568,32 +1568,11 @@
     // (non-Developer) level, for a member already identified elsewhere (e.g. logged into the club's ClubExpress
     // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
     // it any time.
-    var allLinks = state.dev.accessLinks || [];
-    var links = allLinks.filter(function (l) { return !l.memberNumber; }); // hand-made only; member links live in the permission tables
-    // One "Access Control" card holds both the member access links and the permissions lists.
+    // One "Access Control" card: the permissions lists, each member's sign-in link shown on their own row.
     var acBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Access Control" }),
-      el("div", { class: "hint", text: "Who can get into the site and what they are approved for: sign-in links first, then permissions." })]);
-    var alBox = el("div", { class: "permission-section" }, [el("h4", { text: "Links made by hand" }),
-      el("div", { class: "hint", text: "A named link you make yourself for someone who is not requesting through the permission form. It signs one person in without the website password. Each link is its own long random code; only its hash is stored, so revoking one never affects the others. Links members request themselves are in the permission tables above." })]);
-    var alLabel = el("input", { type: "text", placeholder: "Who is this for? (e.g. Jane Smith)", "aria-label": "Access link label", maxlength: "100" });
-    var alCreate = el("button", { class: "btn primary", type: "button" }, ["Create link"]);
-    var alMsg = el("div", { class: "hint", role: "status" });
-    alCreate.addEventListener("click", function () {
-      var label = alLabel.value.trim();
-      if (!label) { alMsg.className = "errors"; alMsg.textContent = "Give the link a name."; return; }
-      alCreate.disabled = true; alMsg.className = "hint"; alMsg.textContent = "Creating…";
-      devApi("access_create", { label: label }).then(function (j) {
-        alCreate.disabled = false;
-        if (j && j.ok) {
-          // applyDev redraws this whole card, so keep the new link in state and let the redraw show it.
-          state.dev.newLink = { url: j.accessUrl, label: j.accessLabel };
-          applyDev(j, false);
-        } else { alMsg.className = "errors"; alMsg.textContent = (j && j.error) || "Could not create the link."; }
-      }).catch(function () { alCreate.disabled = false; alMsg.className = "errors"; alMsg.textContent = "Could not reach the server. Nothing was changed."; });
-    });
-    alBox.appendChild(el("div", { class: "toolbar" }, [alLabel, alCreate]));
-    alBox.appendChild(alMsg);
+      el("div", { class: "hint", text: "Who is approved for each permission, and each approved member's sign-in link." })]);
     if (state.dev.newLink) {
+      // The one-time display of a link made with "Create link" (only its hash is stored, so it cannot be shown again).
       var nl = state.dev.newLink;
       var urlInput = el("input", { type: "text", readonly: "readonly", value: nl.url, "aria-label": "New access link", style: "width:100%;font-family:monospace" });
       urlInput.addEventListener("focus", function () { urlInput.select(); });
@@ -1601,30 +1580,8 @@
       copy.addEventListener("click", function () { try { navigator.clipboard.writeText(nl.url); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
       var doneBtn = el("button", { class: "btn", type: "button" }, ["Done"]);
       doneBtn.addEventListener("click", function () { state.dev.newLink = null; renderViews(); });
-      alBox.appendChild(el("div", { class: "success", text: "Link created for " + nl.label + " — copy it now; it will not be shown again." }));
-      alBox.appendChild(el("div", { class: "toolbar" }, [urlInput, copy, doneBtn]));
-    }
-    if (!links.length) alBox.appendChild(el("div", { class: "hint", text: "No hand-made links." }));
-    else {
-      alBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-        el("thead", {}, [el("tr", {}, ["Name", "Created", "Last used", "Uses", "Status", ""].map(function (h) { return el("th", { text: h }); }))]),
-        el("tbody", {}, links.map(function (r) {
-          var revokeBtn = el("button", { class: "btn", type: "button" }, ["Revoke"]);
-          if (r.revoked) revokeBtn.disabled = true;
-          revokeBtn.addEventListener("click", function () {
-            if (!window.confirm("Revoke the access link for " + r.label + "? It will stop working immediately.")) return;
-            devApi("access_revoke", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not revoke."); });
-          });
-          var mailBtn = null;
-          var delLinkBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
-          delLinkBtn.addEventListener("click", function () {
-            if (!window.confirm("Delete the access link for " + r.label + "? It stops working and is removed from this list. This cannot be undone.")) return;
-            devApi("access_delete", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not delete."); });
-          });
-          return el("tr", {}, [r.label, fmtDateTime(r.createdAt), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", String(r.useCount || 0), r.revoked ? "Revoked" : "Active"]
-            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, (mailBtn ? [mailBtn, " "] : []).concat([revokeBtn, " ", delLinkBtn]))]));
-        }))
-      ]), "accessLinks")]));
+      acBox.appendChild(el("div", { class: "success", text: "Link created for " + nl.label + " — copy it now; it will not be shown again." }));
+      acBox.appendChild(el("div", { class: "toolbar" }, [urlInput, copy, doneBtn]));
     }
 
     // Permissions: a general, extensible list of grantable capabilities (today just "Website login"). Each has
@@ -1697,12 +1654,21 @@
             }).catch(function () { btn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
           }
           var ident = { memberNumber: r.memberNumber, permission: perm.key };
+          var createBtn = el("button", { class: "btn", type: "button", title: "Make a new link and show it here to copy" }, ["Create link"]);
+          createBtn.addEventListener("click", function () {
+            createBtn.disabled = true;
+            devApi("access_create", ident).then(function (j) {
+              createBtn.disabled = false;
+              if (j && j.ok) { state.dev.newLink = { url: j.accessUrl, label: j.accessLabel }; applyDev(j, false); window.scrollTo(0, 0); }
+              else window.alert((j && j.error) || "Could not create the link.");
+            }).catch(function () { createBtn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+          });
           var mailBtn = el("button", { class: "btn", type: "button", title: "Make a new link and email it to this member" }, ["Email link"]);
           mailBtn.addEventListener("click", function () {
             if (!window.confirm("Email " + r.name + " a new sign-in link? (Any current link keeps working unless you revoke it.)")) return;
             linkCall("access_resend", ident, mailBtn, "Sent.");
           });
-          var btns = [mailBtn];
+          var btns = [createBtn, mailBtn];
           if (active) {
             var revBtn = el("button", { class: "btn", type: "button" }, ["Revoke link"]);
             revBtn.addEventListener("click", function () {
@@ -1759,7 +1725,6 @@
       pmBox.appendChild(sec);
     });
     acBox.appendChild(pmBox);
-    acBox.appendChild(alBox);
     view.appendChild(makeCollapsible(acBox, "dev:access-control"));
 
     // Reeder Reward Program: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in

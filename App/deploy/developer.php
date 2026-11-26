@@ -170,6 +170,18 @@ if ($action === 'report_email') {
 }
 
 if ($action === 'access_create') {
+    $mn = (string)($body['memberNumber'] ?? ''); $pk = (string)($body['permission'] ?? '');
+    if ($mn !== '' && $pk !== '') {
+        // A link for one approved member + permission: revoked automatically if that approval is removed.
+        if (!isset(membership_permissions()[$pk]) || !membership_permission_check($pk, $mn)) dev_out(422, ['ok' => false, 'error' => 'That member is not approved for this permission.']);
+        $label = '';
+        foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === $mn) { $label = trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')); break; } }
+        if ($label === '') dev_out(422, ['ok' => false, 'error' => 'That member is not on the roster.']);
+        $token = membership_access_create($label, $mn, $pk);
+        if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create the link. Nothing was changed.']);
+        dev_out(200, array_merge(dev_status(), ['accessUrl' => membership_reset_base_url('') . '?access=' . $token, 'accessLabel' => $label,
+            'message' => 'New link for ' . $label . ' — copy it now; it will not be shown again.']));
+    }
     $label = trim((string)($body['label'] ?? ''));
     if ($label === '') dev_out(422, ['ok' => false, 'error' => 'Give the link a name (whose it is).']);
     $token = membership_access_create($label);
