@@ -870,7 +870,7 @@
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Developer → Access Control." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
       el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
-      el("tbody", {}, rows.map(function (r) { return el("tr", {}, cells(r).map(function (c, i) { return el("td", { class: i === 1 ? "num" : "", text: c }); })); }))
+      el("tbody", {}, rows.map(function (r) { return el("tr", {}, cells(r).map(function (c, i) { return el("td", { text: c }); })); }))
     ]), "access-tab")]));
     return view;
   }
@@ -900,7 +900,7 @@
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
       el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rows.map(function (x) {
-        var tr = el("tr", {}, cells(x).map(function (c, i) { return el("td", { class: i === 0 ? "num" : "", text: c }); }));
+        var tr = el("tr", {}, cells(x).map(function (c, i) { return el("td", { text: c }); }));
         tr.addEventListener("click", function () { state.detailMember = x.m; renderDetailModal(); });
         return tr;
       }))
