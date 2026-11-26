@@ -766,7 +766,7 @@
     if (state.dev.unlocked && state.dev.permissions) {
       state.dev.permissions.forEach(function (perm) {
         var set = {};
-        perm.approved.forEach(function (r) { set[String(r.memberNumber)] = true; });
+        perm.approved.forEach(function (r) { if (!r.revoked) set[String(r.memberNumber)] = true; });
         permHas["perm:" + perm.key] = set;
         columns = columns.concat([{ key: "perm:" + perm.key, label: perm.label, perm: true }]);
       });
@@ -1624,7 +1624,7 @@
       }
       var sec = el("div", { class: "permission-section" }, [el("h4", { text: "Permission: " + perm.label }), el("div", { class: "toolbar" }, headBtns)]);
       var approvedByNumber = {};
-      perm.approved.forEach(function (r) { approvedByNumber[r.memberNumber] = r; });
+      perm.approved.forEach(function (r) { if (!r.revoked) approvedByNumber[r.memberNumber] = r; });
 
       function setApproved(m, approved, afterBtn) {
         afterBtn.disabled = true;
@@ -1647,7 +1647,7 @@
             uses += l.useCount || 0;
             if (!l.revoked) active = true;
           });
-          var status = !mine.length ? "No link" : active ? "Active" : "Revoked";
+          var status = r.revoked ? "Revoked" : !mine.length ? "No link" : active ? "Active" : "Revoked";
           function linkCall(action, payload, btn, doneText) {
             btn.disabled = true;
             devApi(action, payload).then(function (j) {
@@ -1670,13 +1670,25 @@
             if (!window.confirm("Email " + r.name + " a new sign-in link? (Any current link keeps working unless you revoke it.)")) return;
             linkCall("access_resend", ident, mailBtn, "Sent.");
           });
-          var btns = [createBtn, mailBtn];
-          var rmBtn = el("button", { class: "btn", type: "button" }, ["Remove"]);
-          rmBtn.addEventListener("click", function () {
-            if (!window.confirm("Remove " + r.name + " from " + perm.label + "? Any sign-in link it issued them stops working immediately.")) return;
-            setApproved(r, false, rmBtn);
+          var btns = r.revoked ? [] : [createBtn, mailBtn];
+          if (r.revoked) {
+            var againBtn = el("button", { class: "btn", type: "button" }, ["Approve again"]);
+            againBtn.addEventListener("click", function () { setApproved(r, true, againBtn); });
+            btns.push(againBtn);
+          } else {
+            var rmBtn = el("button", { class: "btn", type: "button" }, ["Revoke"]);
+            rmBtn.addEventListener("click", function () {
+              if (!window.confirm("Revoke " + r.name + "'s access to " + perm.label + "? Their sign-in link stops working immediately. They stay in this list marked Revoked.")) return;
+              setApproved(r, false, rmBtn);
+            });
+            btns.push(rmBtn);
+          }
+          var delEntryBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
+          delEntryBtn.addEventListener("click", function () {
+            if (!window.confirm("Delete " + r.name + " from " + perm.label + "? Their access and sign-in link are removed and the entry disappears from this list. This cannot be undone.")) return;
+            linkCall("permission_member_delete", { permission: perm.key, memberNumber: r.memberNumber }, delEntryBtn);
           });
-          btns.push(rmBtn);
+          btns.push(delEntryBtn);
           var cellsText = [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), created ? fmtDateTime(created) : "", lastUsed ? fmtDateTime(lastUsed) : (mine.length ? "never" : ""), mine.length ? String(uses) : "", status];
           var tds = cellsText.map(function (c) { return el("td", { text: String(c) }); });
           var actions = el("td", { class: "actions-cell" }, []);

@@ -28,7 +28,7 @@ function dev_status() {
     $out['syncLog'] = membership_sync_log_read(60);
     $out['accessLinks'] = membership_access_list();
     $out['permissions'] = array_map(function ($key, $label) {
-        return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key)];
+        return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key, true)];
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $out['accessReport'] = membership_access_report();
     $out['reeder'] = ['members' => membership_reeder_list(), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
@@ -105,6 +105,15 @@ if ($action === 'change_site_password') {
     dev_out(200, array_merge(dev_status(), ['message' => 'Website login password changed. Everyone else has been signed out.']));
 }
 
+if ($action === 'permission_member_delete') {
+    $key = (string)($body['permission'] ?? '');
+    $mn = trim((string)($body['memberNumber'] ?? ''));
+    $perms = membership_permissions();
+    if (!isset($perms[$key]) || $mn === '') dev_out(422, ['ok' => false, 'error' => 'Unknown permission or member.']);
+    if (!membership_permission_delete_member($key, $mn)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that entry.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted. Access and any sign-in link were removed.']));
+}
+
 if ($action === 'permission_set') {
     $key = (string)($body['permission'] ?? '');
     $memberNumber = (string)($body['memberNumber'] ?? '');
@@ -114,7 +123,7 @@ if ($action === 'permission_set') {
     if ($memberNumber === '') dev_out(422, ['ok' => false, 'error' => 'Missing member number.']);
     $ok = $approve ? membership_permission_approve($key, $memberNumber) : membership_permission_revoke($key, $memberNumber);
     if (!$ok) dev_out(500, ['ok' => false, 'error' => 'Could not save that change.']);
-    dev_out(200, array_merge(dev_status(), ['message' => $approve ? 'Approved for ' . $perms[$key] . '.' : 'Removed from ' . $perms[$key] . ' (any sign-in link it issued was also revoked).']));
+    dev_out(200, array_merge(dev_status(), ['message' => $approve ? 'Approved for ' . $perms[$key] . '.' : 'Access revoked for ' . $perms[$key] . ' (any sign-in link it issued was also revoked).']));
 }
 
 if ($action === 'permission_save') {

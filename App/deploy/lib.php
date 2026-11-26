@@ -450,54 +450,85 @@ function membership_permission_read($key) {
     return is_array($rows) ? $rows : [];
 }
 
-// Joined with the live roster so the Developer menu always shows each approved member's current name/email,
-// never a stale copy. Members no longer in the roster (left the club) are skipped.
-function membership_permission_list($key) {
+// Joined with the live roster so the Admin menu always shows each member's current name/email, never a stale copy.
+// Members no longer in the roster (left the club) are skipped. A revoked entry stays in the list (revoked = true) until
+// it is deleted; pass $includeRevoked = false for "who has access right now".
+function membership_permission_list($key, $includeRevoked = false) {
     $byNumber = [];
     foreach (membership_roster() as $m) {
         if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m;
     }
     $out = [];
     foreach (membership_permission_read($key) as $r) {
+        $revoked = !empty($r['revokedAt']);
+        if ($revoked && !$includeRevoked) continue;
         $m = $byNumber[(string)$r['memberNumber']] ?? null;
         if (!$m) continue;
         $out[] = ['memberNumber' => $r['memberNumber'], 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')),
-            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt']];
+            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt'], 'revoked' => $revoked, 'revokedAt' => $r['revokedAt'] ?? null];
     }
     return $out;
 }
 
+// Approves a member (or re-approves one whose access was revoked).
 function membership_permission_approve($key, $memberNumber) {
     $memberNumber = trim((string)$memberNumber);
     if (!isset(membership_permissions()[$key]) || $memberNumber === '') return false;
     $file = membership_permission_file($key);
     return membership_with_lock($file, function () use ($file, $memberNumber) {
         $rows = membership_read_json($file, []);
-        foreach ($rows as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; } // already approved
+        foreach ($rows as &$r) {
+            if ((string)$r['memberNumber'] !== $memberNumber) continue;
+            if (empty($r['revokedAt'])) return true; // already approved
+            unset($r['revokedAt']);
+            $r['addedAt'] = gmdate('c');
+            return membership_write_json($file, $rows) ? true : false;
+        }
+        unset($r);
         $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
         return membership_write_json($file, $rows) ? true : false;
     });
 }
 
-// Revokes the permission AND any access link that permission had issued for this member (self-service links are
-// tagged with the member number + permission they were created for; see membership_access_create).
+// Revokes access but leaves the entry in the list (marked revoked), and kills any sign-in link this permission issued
+// for the member (self-service links are tagged with the member number + permission; see membership_access_create).
 function membership_permission_revoke($key, $memberNumber) {
     $memberNumber = trim((string)$memberNumber);
     $file = membership_permission_file($key);
+    $ok = membership_with_lock($file, function () use ($file, $memberNumber) {
+        $rows = membership_read_json($file, []);
+        $found = false;
+        foreach ($rows as &$r) {
+            if ((string)$r['memberNumber'] === $memberNumber && empty($r['revokedAt'])) { $r['revokedAt'] = gmdate('c'); $found = true; }
+        }
+        unset($r);
+        return $found ? (membership_write_json($file, $rows) ? true : false) : false;
+    });
+    membership_access_revoke_for_member($memberNumber, $key);
+    return $ok;
+}
+
+// Removes the entry entirely (revoking access first), along with the member's link records for this permission.
+function membership_permission_delete_member($key, $memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    $file = membership_permission_file($key);
+    membership_access_revoke_for_member($memberNumber, $key);
     $ok = membership_with_lock($file, function () use ($file, $memberNumber) {
         $rows = membership_read_json($file, []);
         $kept = array_values(array_filter($rows, function ($r) use ($memberNumber) { return (string)$r['memberNumber'] !== $memberNumber; }));
         if (count($kept) === count($rows)) return false;
         return membership_write_json($file, $kept) ? true : false;
     });
-    membership_access_revoke_for_member($memberNumber, $key);
+    membership_access_delete_for_member($memberNumber, $key);
     return $ok;
 }
 
 function membership_permission_check($key, $memberNumber) {
     $memberNumber = trim((string)$memberNumber);
     if ($memberNumber === '') return false;
-    foreach (membership_permission_read($key) as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; }
+    foreach (membership_permission_read($key) as $r) {
+        if ((string)$r['memberNumber'] === $memberNumber) return empty($r['revokedAt']);
+    }
     return false;
 }
 
