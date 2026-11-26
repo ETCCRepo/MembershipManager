@@ -1243,6 +1243,19 @@ function membership_reeder_set($memberNumber, $enrolled) {
     });
 }
 
+// Removes the member's entry completely (opt-in and opt-out history included).
+function membership_reeder_delete($memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    if ($memberNumber === '') return false;
+    $file = membership_reeder_members_file();
+    return membership_with_lock($file, function () use ($file, $memberNumber) {
+        $rows = membership_reeder_rows();
+        $kept = array_values(array_filter($rows, function ($r) use ($memberNumber) { return (string)$r['memberNumber'] !== $memberNumber; }));
+        if (count($kept) === count($rows)) return false;
+        return membership_write_json($file, $kept) ? true : false;
+    });
+}
+
 function membership_reeder_is_enrolled($memberNumber) {
     $memberNumber = trim((string)$memberNumber);
     if ($memberNumber === '') return false;

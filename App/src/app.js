@@ -1770,6 +1770,11 @@
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
       el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opt-In", "Opt-Out", "Status", "Last email to Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rw.members.map(function (r) {
+        var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
+        rwDel.addEventListener("click", function () {
+          if (!window.confirm("Delete " + r.name + " from the Reeder Reward Program? The entry, including the opt-in and opt-out dates, is removed from this list and the Reeder Rewards tab. This cannot be undone.")) return;
+          rwCall("reeder_member_delete", { memberNumber: r.memberNumber }, rwDel, "Deleted " + r.name + " from the program.");
+        });
         var rm;
         if (r.optedOutAt) {
           rm = el("button", { class: "btn", type: "button" }, ["Opt in again"]);
@@ -1782,7 +1787,7 @@
           });
         }
         return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.optedOutAt ? fmtDateTime(r.optedOutAt) : "", r.optedOutAt ? "Opted out" : "Opted in", r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
-          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm])]));
+          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm, " ", rwDel])]));
       }))
     ]), "reeder-members")]));
     var rwSearch = el("input", { type: "search", placeholder: "Add a member: search by name or member #…", "aria-label": "Search roster to add to the Reeder Reward Program", style: "width:100%;max-width:360px" });
