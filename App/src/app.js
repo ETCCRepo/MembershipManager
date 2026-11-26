@@ -755,6 +755,18 @@
     var toolbar = el("div", { class: "toolbar" }, [search, countEl, el("span", { class: "spacer" }), exp]);
     view.appendChild(toolbar);
     var columns = L.visibleColumns(state.members);
+    // One checkbox column per permission -- only once the Developer menu has been unlocked this session (that is
+    // the only time the server sends who is approved for what).
+    var permHas = {};
+    if (state.dev.unlocked && state.dev.permissions) {
+      state.dev.permissions.forEach(function (perm) {
+        var set = {};
+        perm.approved.forEach(function (r) { set[String(r.memberNumber)] = true; });
+        permHas["perm:" + perm.key] = set;
+        columns = columns.concat([{ key: "perm:" + perm.key, label: perm.label, perm: true }]);
+      });
+    }
+    function dv(m, c) { return c.perm ? (permHas[c.key][String(m.memberNumber)] ? "✓" : "") : L.displayValue(m, c); }
     var thead = el("thead"), headRow = el("tr"), heads = [];
     state.colChecked = state.colChecked || {};
     function filterBase() {
@@ -772,7 +784,7 @@
           if (!d) { state.sortKey = "lastName"; state.sortDir = "asc"; } else { state.sortKey = c.key; state.sortDir = d === 1 ? "asc" : "desc"; }
           renderBody(); refreshHeads();
         },
-        getValues: function () { var seen = {}; filterBase().forEach(function (m) { seen[L.displayValue(m, c)] = true; }); return Object.keys(seen); },
+        getValues: function () { var seen = {}; filterBase().forEach(function (m) { seen[dv(m, c)] = true; }); return Object.keys(seen); },
         getChecked: function () { return state.colChecked[c.key] || null; },
         setChecked: function (set) { if (set) state.colChecked[c.key] = set; else delete state.colChecked[c.key]; renderBody(); refreshHeads(); }
       }));
@@ -785,13 +797,20 @@
     var tbody = el("tbody"), table = el("table", { class: "grid" }, [thead, tbody]), shown = [];
     function renderBody() {
       var base = filterBase().filter(function (m) {
-        return columns.every(function (c) { var set = state.colChecked[c.key]; return !set || set.has(L.displayValue(m, c)); });
+        return columns.every(function (c) { var set = state.colChecked[c.key]; return !set || set.has(dv(m, c)); });
       });
       clrCols.style.display = Object.keys(state.colChecked).length ? "" : "none";
-      shown = L.sortMembers(L.searchMembers(base, state.search), state.sortKey, state.sortDir);
+      var found = L.searchMembers(base, state.search);
+      if (/^perm:/.test(state.sortKey || "") && permHas[state.sortKey]) {
+        var has = permHas[state.sortKey], dir = state.sortDir === "desc" ? -1 : 1;
+        shown = L.sortMembers(found, "lastName", "asc").slice().sort(function (x, y) { return ((has[String(x.memberNumber)] ? 1 : 0) - (has[String(y.memberNumber)] ? 1 : 0)) * dir; });
+      } else shown = L.sortMembers(found, state.sortKey, state.sortDir);
       tbody.innerHTML = "";
       shown.forEach(function (m) {
-        var tr = el("tr", {}, columns.map(function (c) { return el("td", { class: c.num ? "num" : "", text: L.displayValue(m, c) }); }));
+        var tr = el("tr", {}, columns.map(function (c) {
+          if (c.perm) return el("td", { class: "permcell" }, dv(m, c) ? [el("input", { type: "checkbox", checked: "checked", disabled: "disabled", "aria-label": c.label + " granted" })] : []);
+          return el("td", { class: c.num ? "num" : "", text: L.displayValue(m, c) });
+        }));
         tr.addEventListener("click", function () { state.detailMember = m; renderDetailModal(); });
         tbody.appendChild(tr);
       });
