@@ -75,7 +75,8 @@ if ($result === 'sent') {
     $html = '<p class="success">Check your email for a sign-in link.</p>';
 } elseif ($result === 'declined') {
     $html = '<div class="errors"><p style="margin:0">Permission not approved.</p></div>' .
-        '<p style="text-align:center">If you believe this is wrong, contact the club.</p>';
+        '<p style="text-align:center">This email address is not on the approved list for this permission. ' .
+        'If you believe this is a mistake, contact the club administrator to request access.</p>';
 } else {
     $html = '';
     if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
