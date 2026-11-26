@@ -1506,8 +1506,13 @@
             if (!window.confirm("Revoke the access link for " + r.label + "? It will stop working immediately.")) return;
             devApi("access_revoke", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not revoke."); });
           });
+          var delLinkBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
+          delLinkBtn.addEventListener("click", function () {
+            if (!window.confirm("Delete the access link for " + r.label + "? It stops working and is removed from this list. This cannot be undone.")) return;
+            devApi("access_delete", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not delete."); });
+          });
           return el("tr", {}, [r.label, fmtDateTime(r.createdAt), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", String(r.useCount || 0), r.revoked ? "Revoked" : "Active"]
-            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [revokeBtn])]));
+            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [revokeBtn, " ", delLinkBtn])]));
         }))
       ]), "accessLinks")]));
     }

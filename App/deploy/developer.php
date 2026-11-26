@@ -143,6 +143,12 @@ if ($action === 'access_revoke') {
     dev_out(200, array_merge(dev_status(), ['message' => 'Access link revoked.']));
 }
 
+if ($action === 'access_delete') {
+    $id = (string)($body['id'] ?? '');
+    if ($id === '' || !membership_access_delete($id)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that link.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Access link deleted.']));
+}
+
 if ($action === 'test_email') {
     // Sends one test message to the recovery mailbox so the SMTP settings in secrets.php can be checked without
     // pressing a "Forgot password" button. At most one every 30 seconds.

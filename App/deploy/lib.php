@@ -636,6 +636,17 @@ function membership_access_revoke($id) {
     });
 }
 
+// Removes the link's row entirely (it stops working, and disappears from the list).
+function membership_access_delete($id) {
+    $file = membership_access_file();
+    return membership_with_lock($file, function () use ($file, $id) {
+        $rows = membership_access_read();
+        $kept = array_values(array_filter($rows, function ($r) use ($id) { return ($r['id'] ?? '') !== $id; }));
+        if (count($kept) === count($rows)) return false;
+        return membership_write_json($file, $kept) ? true : false;
+    });
+}
+
 // Checks a token from the URL. Returns the matching row's label on success (and records the use), else false.
 // hash_equals on every row keeps the comparison constant-time; the list is small (one row per issued link).
 function membership_access_check($token) {
