@@ -1671,22 +1671,6 @@
             linkCall("access_resend", ident, mailBtn, "Sent.");
           });
           var btns = [createBtn, mailBtn];
-          if (active) {
-            var revBtn = el("button", { class: "btn", type: "button" }, ["Revoke link"]);
-            revBtn.addEventListener("click", function () {
-              if (!window.confirm("Revoke " + r.name + "'s sign-in link? It stops working immediately. They stay approved and can request a new one.")) return;
-              linkCall("access_revoke_member", ident, revBtn);
-            });
-            btns.push(revBtn);
-          }
-          if (mine.length) {
-            var delBtn = el("button", { class: "btn", type: "button" }, ["Delete link"]);
-            delBtn.addEventListener("click", function () {
-              if (!window.confirm("Delete " + r.name + "'s sign-in link record? It stops working and is removed from the list. This cannot be undone.")) return;
-              linkCall("access_delete_member", ident, delBtn);
-            });
-            btns.push(delBtn);
-          }
           var rmBtn = el("button", { class: "btn", type: "button" }, ["Remove"]);
           rmBtn.addEventListener("click", function () {
             if (!window.confirm("Remove " + r.name + " from " + perm.label + "? Any sign-in link it issued them stops working immediately.")) return;
