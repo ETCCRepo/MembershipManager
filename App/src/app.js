@@ -1483,18 +1483,25 @@
       devApi("access_create", { label: label }).then(function (j) {
         alCreate.disabled = false;
         if (j && j.ok) {
-          applyDev(j, false); alLabel.value = "";
-          alMsg.className = "success"; alMsg.textContent = "Link created for " + j.accessLabel + " — copy it now; it will not be shown again.";
-          var urlInput = el("input", { type: "text", readonly: "readonly", value: j.accessUrl, "aria-label": "New access link", style: "width:100%;font-family:monospace" });
-          urlInput.addEventListener("focus", function () { urlInput.select(); });
-          var copy = el("button", { class: "btn", type: "button" }, ["Copy"]);
-          copy.addEventListener("click", function () { try { navigator.clipboard.writeText(j.accessUrl); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
-          alBox.insertBefore(el("div", { class: "toolbar" }, [urlInput, copy]), alMsg);
+          // applyDev redraws this whole card, so keep the new link in state and let the redraw show it.
+          state.dev.newLink = { url: j.accessUrl, label: j.accessLabel };
+          applyDev(j, false);
         } else { alMsg.className = "errors"; alMsg.textContent = (j && j.error) || "Could not create the link."; }
       }).catch(function () { alCreate.disabled = false; alMsg.className = "errors"; alMsg.textContent = "Could not reach the server. Nothing was changed."; });
     });
     alBox.appendChild(el("div", { class: "toolbar" }, [alLabel, alCreate]));
     alBox.appendChild(alMsg);
+    if (state.dev.newLink) {
+      var nl = state.dev.newLink;
+      var urlInput = el("input", { type: "text", readonly: "readonly", value: nl.url, "aria-label": "New access link", style: "width:100%;font-family:monospace" });
+      urlInput.addEventListener("focus", function () { urlInput.select(); });
+      var copy = el("button", { class: "btn", type: "button" }, ["Copy"]);
+      copy.addEventListener("click", function () { try { navigator.clipboard.writeText(nl.url); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
+      var doneBtn = el("button", { class: "btn", type: "button" }, ["Done"]);
+      doneBtn.addEventListener("click", function () { state.dev.newLink = null; renderViews(); });
+      alBox.appendChild(el("div", { class: "success", text: "Link created for " + nl.label + " — copy it now; it will not be shown again." }));
+      alBox.appendChild(el("div", { class: "toolbar" }, [urlInput, copy, doneBtn]));
+    }
     if (!links.length) alBox.appendChild(el("div", { class: "hint", text: "No access links yet." }));
     else {
       alBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
