@@ -326,3 +326,4 @@ body.report-open .modal-backdrop.top { z-index: 430; }
 .permission-section:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
 .permission-section h4 { margin: 0 0 8px; }
 .permission-section .permission-section h4 { font-size: 13px; color: var(--muted, #5a6472); }
+.pw-form.wide.xwide { max-width: 1500px; }
