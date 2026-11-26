@@ -1620,7 +1620,7 @@
         });
         headBtns.push(delBtn);
       }
-      var sec = el("div", { class: "permission-section" }, [el("h4", { text: perm.label }), el("div", { class: "toolbar" }, headBtns)]);
+      var sec = el("div", { class: "permission-section" }, [el("h4", { text: "Permission: " + perm.label }), el("div", { class: "toolbar" }, headBtns)]);
       var approvedByNumber = {};
       perm.approved.forEach(function (r) { approvedByNumber[r.memberNumber] = r; });
 

@@ -367,7 +367,7 @@ function membership_login_success($via = 'password') {
 // member's email changing on a later ClubExpress import -- the email is always looked up live from the roster.
 // 'website_login' is built in (it can be renamed, not deleted); any others are added from Developer -> Permissions
 // and stored in data/permission-defs.json as [{key, label}].
-const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Website login'];
+const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Website Login'];
 
 function membership_permission_defs_file() { return membership_data_dir() . '/permission-defs.json'; }
 
