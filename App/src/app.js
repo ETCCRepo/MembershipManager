@@ -1517,7 +1517,7 @@
     // its own roster checklist -- checking someone approves them for that permission only, by member number;
     // unchecking revokes it (and any sign-in link it issued) immediately. See the Member Permission Workflow.
     var perms = state.dev.permissions || [];
-    var pmBox = el("div", { class: "panel pw-form" }, [el("h3", { text: "Permissions" }),
+    var pmBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Permissions" }),
       el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. More permissions can be added later; website login is the first." })]);
     perms.forEach(function (perm) {
       var sec = el("div", { class: "permission-section" }, [el("h4", { text: perm.label })]);
