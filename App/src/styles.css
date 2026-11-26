@@ -327,3 +327,4 @@ body.report-open .modal-backdrop.top { z-index: 430; }
 .permission-section h4 { margin: 0 0 8px; }
 .permission-section .permission-section h4 { font-size: 13px; color: var(--muted, #5a6472); }
 .pw-form.wide.xwide { max-width: 1500px; }
+table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px; line-height: 2.2; }

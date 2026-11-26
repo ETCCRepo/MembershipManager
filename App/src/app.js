@@ -1695,7 +1695,7 @@
           btns.push(rmBtn);
           var cellsText = [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), created ? fmtDateTime(created) : "", lastUsed ? fmtDateTime(lastUsed) : (mine.length ? "never" : ""), mine.length ? String(uses) : "", status];
           var tds = cellsText.map(function (c) { return el("td", { text: String(c) }); });
-          var actions = el("td", {}, []);
+          var actions = el("td", { class: "actions-cell" }, []);
           btns.forEach(function (b, i) { if (i) actions.appendChild(document.createTextNode(" ")); actions.appendChild(b); });
           return el("tr", {}, tds.concat([actions]));
         }))
