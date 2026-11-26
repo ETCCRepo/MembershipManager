@@ -182,13 +182,7 @@ if ($action === 'access_create') {
         dev_out(200, array_merge(dev_status(), ['accessUrl' => membership_reset_base_url('') . '?access=' . $token, 'accessLabel' => $label,
             'message' => 'New link for ' . $label . ' — copy it now; it will not be shown again.']));
     }
-    $label = trim((string)($body['label'] ?? ''));
-    if ($label === '') dev_out(422, ['ok' => false, 'error' => 'Give the link a name (whose it is).']);
-    $token = membership_access_create($label);
-    if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create the link. Nothing was changed.']);
-    $url = membership_reset_base_url('') . '?access=' . $token;
-    dev_out(200, array_merge(dev_status(), ['accessUrl' => $url, 'accessLabel' => $label,
-        'message' => 'New access link for ' . $label . ' — copy it now; it will not be shown again.']));
+    dev_out(422, ['ok' => false, 'error' => 'Links are created from a member's row in Access Control; they cannot be made by name.']);
 }
 
 if ($action === 'access_resend') {
