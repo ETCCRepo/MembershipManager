@@ -184,6 +184,8 @@
       return d;
     }));
     bar.appendChild(el("span", { class: "spacer" }));
+    // The Reeder Rewards and Access Control tabs have their own toolbar buttons and no Members/Households view.
+    if (state.tab === "reeder" || state.tab === "access") return bar;
     // Applies to every page: cards, charts and report tables show members, households, or both.
     var pick = select("Show", [["members", "Members"], ["households", "Households"], ["both", "Both"]], state.view, function (v) {
       state.view = v;
