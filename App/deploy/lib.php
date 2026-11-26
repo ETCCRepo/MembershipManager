@@ -566,7 +566,7 @@ function membership_access_list() {
     return array_values(array_map(function ($r) {
         return ['id' => $r['id'], 'label' => $r['label'], 'createdAt' => $r['createdAt'],
             'lastUsedAt' => $r['lastUsedAt'] ?? null, 'useCount' => $r['useCount'] ?? 0, 'revoked' => !empty($r['revoked']),
-            'memberNumber' => $r['memberNumber'] ?? null, 'permission' => $r['permission'] ?? null];
+            'memberNumber' => $r['memberNumber'] ?? null, 'permission' => $r['permission'] ?? null, 'revokedAt' => $r['revokedAt'] ?? null];
     }, membership_access_read()));
 }
 
@@ -599,6 +599,7 @@ function membership_access_revoke_for_member($memberNumber, $permission) {
         foreach ($rows as &$r) {
             if (($r['memberNumber'] ?? null) === $memberNumber && ($r['permission'] ?? null) === $permission && empty($r['revoked'])) {
                 $r['revoked'] = true;
+                $r['revokedAt'] = gmdate('c');
                 $changed = true;
             }
         }
@@ -1310,9 +1311,10 @@ function membership_access_report() {
     foreach (membership_permissions() as $key => $label) {
         foreach (membership_permission_list($key, true) as $r) {
             $n = (string)$r['memberNumber'];
-            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null, 'status' => 'Revoked'];
+            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null, 'status' => 'Revoked', 'revokedAt' => null];
             $by[$n]['permissions'][] = $r['revoked'] ? $label . ' (revoked)' : $label;
             if (!$r['revoked']) $by[$n]['status'] = 'Active';
+            elseif (!empty($r['revokedAt']) && (!$by[$n]['revokedAt'] || $r['revokedAt'] > $by[$n]['revokedAt'])) $by[$n]['revokedAt'] = $r['revokedAt'];
         }
     }
     foreach (membership_access_read() as $l) {
@@ -1345,7 +1347,7 @@ function membership_report_text($which) {
     $lines = ['Members with access (' . count($rows) . ', including revoked)', ''];
     foreach ($rows as $r) {
         $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . $r['status'] . ' | ' . implode(', ', $r['permissions']) .
-            ' | active links: ' . $r['links'] . ($r['lastUsedAt'] ? ' | last sign-in ' . membership_report_date($r['lastUsedAt']) : '');
+            ' | active links: ' . $r['links'] . ($r['lastUsedAt'] ? ' | last sign-in ' . membership_report_date($r['lastUsedAt']) : '') . ($r['revokedAt'] ? ' | link revoked ' . membership_report_date($r['revokedAt']) : '');
     }
     if (!$rows) $lines[] = 'Nobody has been approved for any permission yet.';
     return ['ETCC Membership Manager — Access Control list', implode("\n", $lines) . "\n"];

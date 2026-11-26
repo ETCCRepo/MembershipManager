@@ -860,8 +860,8 @@
   function buildAccessView() {
     var view = el("div", { class: "view" });
     var rows = state.dev.accessReport || [];
-    var header = ["Name", "Member #", "Email", "Status", "Permissions", "Active links", "Last sign-in"];
-    function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.status || "Active", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never"]; }
+    var header = ["Name", "Member #", "Email", "Status", "Permissions", "Active links", "Last sign-in", "Link revoked"];
+    function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.status || "Active", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", r.revokedAt ? fmtDateTime(r.revokedAt) : ""]; }
     function exportCsv() { download("access-control.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " listed (" + rows.filter(function (r) { return r.status === "Revoked"; }).length + " revoked)" }), el("span", { class: "spacer" })].concat(reportButtons("access", exportCsv))));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Admin → Access Control." })); return view; }
@@ -1636,17 +1636,19 @@
 
       if (!perm.approved.length) sec.appendChild(el("div", { class: "hint", text: "Nobody is approved yet." }));
       else sec.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-        el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Approved", "Link created", "Last used", "Uses", "Link status", ""].map(function (h) { return el("th", { text: h }); }))]),
+        el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Approved", "Link created", "Last used", "Uses", "Link status", "Link revoked", ""].map(function (h) { return el("th", { text: h }); }))]),
         el("tbody", {}, perm.approved.map(function (r) {
           // This member's sign-in link(s) for this permission, rolled up into one row.
           var mine = (state.dev.accessLinks || []).filter(function (l) { return String(l.memberNumber) === String(r.memberNumber) && l.permission === perm.key; });
-          var created = null, lastUsed = null, uses = 0, active = false;
+          var created = null, lastUsed = null, uses = 0, active = false, linkRevoked = null;
           mine.forEach(function (l) {
             if (!created || l.createdAt > created) created = l.createdAt;
             if (l.lastUsedAt && (!lastUsed || l.lastUsedAt > lastUsed)) lastUsed = l.lastUsedAt;
             uses += l.useCount || 0;
             if (!l.revoked) active = true;
+            else if (l.revokedAt && (!linkRevoked || l.revokedAt > linkRevoked)) linkRevoked = l.revokedAt;
           });
+          if (r.revoked && !linkRevoked) linkRevoked = r.revokedAt || null; // links go with the access
           var status = r.revoked ? "Revoked" : !mine.length ? "No link" : active ? "Active" : "Revoked";
           function linkCall(action, payload, btn, doneText) {
             btn.disabled = true;
@@ -1689,7 +1691,7 @@
             linkCall("permission_member_delete", { permission: perm.key, memberNumber: r.memberNumber }, delEntryBtn);
           });
           btns.push(delEntryBtn);
-          var cellsText = [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), created ? fmtDateTime(created) : "", lastUsed ? fmtDateTime(lastUsed) : (mine.length ? "never" : ""), mine.length ? String(uses) : "", status];
+          var cellsText = [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), created ? fmtDateTime(created) : "", lastUsed ? fmtDateTime(lastUsed) : (mine.length ? "never" : ""), mine.length ? String(uses) : "", status, status === "Revoked" && linkRevoked ? fmtDateTime(linkRevoked) : ""];
           var tds = cellsText.map(function (c) { return el("td", { text: String(c) }); });
           var actions = el("td", { class: "actions-cell" }, []);
           btns.forEach(function (b, i) { if (i) actions.appendChild(document.createTextNode(" ")); actions.appendChild(b); });
