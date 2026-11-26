@@ -380,7 +380,7 @@ function membership_permission_read($key) {
 // never a stale copy. Members no longer in the roster (left the club) are skipped.
 function membership_permission_list($key) {
     $byNumber = [];
-    foreach (membership_read_json(membership_members_file(), []) as $m) {
+    foreach (membership_roster() as $m) {
         if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m;
     }
     $out = [];
@@ -428,13 +428,20 @@ function membership_permission_check($key, $memberNumber) {
 }
 
 // Looks up a roster member by email (case-insensitive); returns the member row or null.
+// members-data.json's top level is {importedAt, sourceFile, members: [...]}, not the roster array itself --
+// this is the one place that unwraps it, so nothing else has to remember the shape.
+function membership_roster() {
+    $data = membership_read_json(membership_members_file(), []);
+    return isset($data['members']) && is_array($data['members']) ? $data['members'] : [];
+}
+
 // A couple sharing one household email are two separate roster rows with the same address (normal for this
 // club), so a single "the" member for an email does not exist in general -- returns every roster row with it.
 function membership_members_by_email($email) {
     $email = trim(strtolower((string)$email));
     if ($email === '') return [];
     $out = [];
-    foreach (membership_read_json(membership_members_file(), []) as $m) {
+    foreach (membership_roster() as $m) {
         if (strtolower((string)($m['email'] ?? '')) === $email) $out[] = $m;
     }
     return $out;
