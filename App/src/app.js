@@ -766,6 +766,12 @@
         columns = columns.concat([{ key: "perm:" + perm.key, label: perm.label, perm: true }]);
       });
     }
+    if (state.dev.unlocked && state.dev.reeder) {
+      var rwSet = {};
+      state.dev.reeder.members.forEach(function (r) { rwSet[String(r.memberNumber)] = true; });
+      permHas["perm:__reeder"] = rwSet;
+      columns = columns.concat([{ key: "perm:__reeder", label: "Reeder Rewards", perm: true }]);
+    }
     function dv(m, c) { return c.perm ? (permHas[c.key][String(m.memberNumber)] ? "✓" : "") : L.displayValue(m, c); }
     var thead = el("thead"), headRow = el("tr"), heads = [];
     state.colChecked = state.colChecked || {};
@@ -1192,6 +1198,7 @@
       if (j.syncLog) state.dev.syncLog = j.syncLog;
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
+      if (j.reeder) state.dev.reeder = j.reeder;
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1490,7 +1497,10 @@
     // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
     // it any time.
     var links = state.dev.accessLinks || [];
-    var alBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Member access links" }),
+    // One "Access Control" card holds both the member access links and the permissions lists.
+    var acBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Access Control" }),
+      el("div", { class: "hint", text: "Who can get into the site and what they are approved for: sign-in links first, then permissions." })]);
+    var alBox = el("div", { class: "permission-section" }, [el("h4", { text: "Member access links" }),
       el("div", { class: "hint", text: "A named link that signs one person in without the website password -- for someone already verified elsewhere. Each link is its own long random code; only its hash is stored here, so revoking one never affects the others." })]);
     var alLabel = el("input", { type: "text", placeholder: "Who is this for? (e.g. Jane Smith)", "aria-label": "Access link label", maxlength: "100" });
     var alCreate = el("button", { class: "btn primary", type: "button" }, ["Create link"]);
@@ -1542,13 +1552,13 @@
         }))
       ]), "accessLinks")]));
     }
-    view.appendChild(makeCollapsible(alBox, "dev:access"));
+    acBox.appendChild(alBox);
 
     // Permissions: a general, extensible list of grantable capabilities (today just "Website login"). Each has
     // its own roster checklist -- checking someone approves them for that permission only, by member number;
     // unchecking revokes it (and any sign-in link it issued) immediately. See the Member Permission Workflow.
     var perms = state.dev.permissions || [];
-    var pmBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Permissions" }),
+    var pmBox = el("div", { class: "permission-section" }, [el("h4", { text: "Permissions" }),
       el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. Add a permission below, or rename or delete one; website login is built in." })]);
     function savePerm(key, label, btn) {
       btn.disabled = true;
@@ -1630,7 +1640,79 @@
       sec.appendChild(results);
       pmBox.appendChild(sec);
     });
-    view.appendChild(makeCollapsible(pmBox, "dev:permissions"));
+    acBox.appendChild(pmBox);
+    view.appendChild(makeCollapsible(acBox, "dev:access-control"));
+
+    // Reeder Reward Program: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in
+    // through their own access link / remembered browser (a shared-password sign-in does not say who it was).
+    var rw = state.dev.reeder || { members: [], settings: { toEmail: "", subject: "", body: "" }, fields: {} };
+    var rwBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Reeder Reward Program" }),
+      el("div", { class: "hint", text: "Members who opted in. When one signs in with their own access link or remembered browser, Reeder Chevrolet is emailed (at most once per member every 12 hours). A sign-in with the shared website password does not identify anyone, so it sends nothing." })]);
+    var rwMsg = el("div", { class: "hint", role: "status" });
+    function rwSay(cls, text) { rwMsg.className = cls; rwMsg.textContent = text; }
+    function rwCall(action, payload, btn, doneText) {
+      if (btn) btn.disabled = true;
+      rwSay("hint", "Working…");
+      devApi(action, payload).then(function (j) {
+        if (btn) btn.disabled = false;
+        if (j && j.ok) { state.dev.rwNote = doneText || j.message || ""; applyDev(j, false); }
+        else rwSay("errors", (j && j.error) || "Could not save that change.");
+      }).catch(function () { if (btn) btn.disabled = false; rwSay("errors", "Could not reach the server. Nothing was changed."); });
+    }
+    if (state.dev.rwNote) { rwSay("success", state.dev.rwNote); state.dev.rwNote = ""; }
+
+    var rwTo = el("input", { type: "email", value: rw.settings.toEmail || "", placeholder: "Email address to send to (e.g. rewards@reederchevy.com)", "aria-label": "Reeder email address", maxlength: "200", style: "width:100%;max-width:460px" });
+    var rwSubject = el("input", { type: "text", value: rw.settings.subject || "", "aria-label": "Email subject", maxlength: "200", style: "width:100%" });
+    var rwBody = el("textarea", { "aria-label": "Email body template", rows: "12", maxlength: "5000", style: "width:100%;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" });
+    rwBody.value = rw.settings.body || "";
+    var rwSave = el("button", { class: "btn primary", type: "button" }, ["Save email settings"]);
+    rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value }, rwSave, "Reeder email settings saved."); });
+    var rwTest = el("button", { class: "btn", type: "button" }, ["Send test to me"]);
+    rwTest.addEventListener("click", function () { rwCall("reeder_test", {}, rwTest, "Test email sent to the developer mailbox (not to Reeder). Save first if you just changed the template."); });
+    var chips = Object.keys(rw.fields || {}).map(function (k) { return el("code", { text: "{{" + k + "}}", title: rw.fields[k], style: "margin-right:8px;white-space:nowrap" }); });
+    rwBox.appendChild(el("h4", { text: "Email to Reeder Chevrolet" }));
+    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to", rwTo]));
+    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
+    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
+    rwBox.appendChild(el("div", { class: "hint" }, ["Member details you can put in the subject or message (hover for the name): "].concat(chips)));
+    rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest]));
+    rwBox.appendChild(rwMsg);
+
+    rwBox.appendChild(el("h4", { text: "Members in the program (" + rw.members.length + ")" }));
+    var rwEnrolled = {};
+    rw.members.forEach(function (r) { rwEnrolled[r.memberNumber] = r; });
+    if (!rw.members.length) rwBox.appendChild(el("div", { class: "hint", text: "Nobody has opted in yet." }));
+    else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Added", "Last email to Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, rw.members.map(function (r) {
+        var rm = el("button", { class: "btn", type: "button" }, ["Remove"]);
+        rm.addEventListener("click", function () {
+          if (!window.confirm("Remove " + r.name + " from the Reeder Reward Program?")) return;
+          rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, "Removed " + r.name + " from the program.");
+        });
+        return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
+          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm])]));
+      }))
+    ]), "reeder-members")]));
+    var rwSearch = el("input", { type: "search", placeholder: "Add a member: search by name or member #…", "aria-label": "Search roster to add to the Reeder Reward Program", style: "width:100%;max-width:360px" });
+    var rwResults = el("div", { class: "tablewrap" });
+    rwSearch.addEventListener("input", function () {
+      var q = rwSearch.value.trim().toLowerCase();
+      rwResults.innerHTML = "";
+      if (!q) return;
+      var matches = (state.members || []).filter(function (m) {
+        return !rwEnrolled[m.memberNumber] && ((L.fullName(m) || "").toLowerCase().indexOf(q) !== -1 || String(m.memberNumber || "").toLowerCase().indexOf(q) !== -1);
+      }).slice(0, 15);
+      if (!matches.length) { rwResults.appendChild(el("div", { class: "hint", text: "No match (or already in the program)." })); return; }
+      rwResults.appendChild(el("table", { class: "grid static" }, [el("tbody", {}, matches.map(function (m) {
+        var add = el("button", { class: "btn primary", type: "button" }, ["Add"]);
+        add.addEventListener("click", function () { rwCall("reeder_member_set", { memberNumber: m.memberNumber, enrolled: true }, add, "Added " + (L.fullName(m) || m.memberNumber) + " to the program."); });
+        return el("tr", {}, [el("td", { text: L.fullName(m) || "" }), el("td", { text: m.email || "" }), el("td", { text: String(m.memberNumber || "") }), el("td", {}, [add])]);
+      }))]));
+    });
+    rwBox.appendChild(el("div", { class: "toolbar" }, [rwSearch]));
+    rwBox.appendChild(rwResults);
+    view.appendChild(makeCollapsible(rwBox, "dev:reeder"));
 
     view.appendChild(makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system"));
     setTimeout(renderSystemCheck, 0);

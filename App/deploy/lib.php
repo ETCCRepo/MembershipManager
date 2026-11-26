@@ -660,6 +660,7 @@ function membership_access_check($token) {
             $r['lastUsedAt'] = gmdate('c');
             $r['useCount'] = (int)($r['useCount'] ?? 0) + 1;
             membership_write_json($file, $rows);
+            $GLOBALS['membership_access_last_member'] = $r['memberNumber'] ?? null; // for the Reeder sign-in notice
             return $r['label'];
         }
         return false;
@@ -1103,4 +1104,144 @@ function membership_dev_password_login_ok($pw) {
     $a = membership_auth_read();
     $h = (string)($a['devHash'] ?? '');
     return $h !== '' && membership_verify_password($pw, $h);
+}
+
+
+// ---- Reeder Reward Program: members who have opted in (tracked by member number, like permissions). When one of
+// them signs in through their own access link or remembered-browser cookie (the only sign-ins that identify WHO
+// signed in), an email built from an editable template is sent to Reeder Chevrolet. A password sign-in does not
+// identify a member, so it never triggers it. Settings: data/reeder-settings.json; members: data/reeder-members.json.
+const MEMBERSHIP_REEDER_MIN_GAP = 43200; // at most one email per member per 12 hours, however often they sign in
+
+const MEMBERSHIP_REEDER_FIELDS = [
+    'firstName' => 'First name', 'lastName' => 'Last name', 'fullName' => 'Full name', 'memberNumber' => 'Member number',
+    'email' => 'Email', 'phone' => 'Phone', 'address' => 'Address', 'city' => 'City', 'state' => 'State', 'zip' => 'Zip',
+    'membershipType' => 'Membership type', 'status' => 'Status', 'joinDate' => 'Join date', 'expirationDate' => 'Expiration date',
+    'spouseFirstName' => 'Spouse first name', 'year' => 'Corvette year', 'model' => 'Corvette model', 'color' => 'Corvette color',
+    'signedInAt' => 'Sign-in date and time',
+];
+
+function membership_reeder_members_file() { return membership_data_dir() . '/reeder-members.json'; }
+function membership_reeder_settings_file() { return membership_data_dir() . '/reeder-settings.json'; }
+
+function membership_reeder_settings() {
+    $d = membership_read_json(membership_reeder_settings_file(), []);
+    if (!is_array($d)) $d = [];
+    return [
+        'toEmail' => (string)($d['toEmail'] ?? ''),
+        'subject' => (string)($d['subject'] ?? 'Reeder Reward Program: {{fullName}} signed in'),
+        'body' => (string)($d['body'] ?? "A Reeder Reward Program member signed in to the ETCC Membership Manager.\n\n" .
+            "Name: {{fullName}}\nMember #: {{memberNumber}}\nEmail: {{email}}\nPhone: {{phone}}\n" .
+            "Address: {{address}}, {{city}}, {{state}} {{zip}}\nCorvette: {{year}} {{model}} ({{color}})\n" .
+            "Membership: {{membershipType}}, {{status}}, expires {{expirationDate}}\n\nSigned in: {{signedInAt}}\n"),
+    ];
+}
+
+// Returns '' on success or an error message.
+function membership_reeder_settings_save($toEmail, $subject, $body) {
+    $toEmail = trim((string)$toEmail); $subject = trim((string)$subject); $body = (string)$body;
+    if ($toEmail !== '' && !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) return 'That is not a valid email address.';
+    if ($subject === '' || strlen($subject) > 200) return 'Give the email a subject (up to 200 characters).';
+    if (trim($body) === '' || strlen($body) > 5000) return 'The email body cannot be empty or longer than 5000 characters.';
+    $file = membership_reeder_settings_file();
+    $ok = membership_with_lock($file, function () use ($file, $toEmail, $subject, $body) {
+        return membership_write_json($file, ['toEmail' => $toEmail, 'subject' => $subject, 'body' => $body, 'updatedAt' => gmdate('c')]) ? true : false;
+    });
+    return $ok ? '' : 'Could not save the settings.';
+}
+
+function membership_reeder_rows() {
+    $rows = membership_read_json(membership_reeder_members_file(), []);
+    return is_array($rows) ? $rows : [];
+}
+
+// Enrolled members joined with the live roster (current name/email); members no longer on the roster are skipped.
+function membership_reeder_list() {
+    $byNumber = [];
+    foreach (membership_roster() as $m) { if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m; }
+    $out = [];
+    foreach (membership_reeder_rows() as $r) {
+        $m = $byNumber[(string)$r['memberNumber']] ?? null;
+        if (!$m) continue;
+        $out[] = ['memberNumber' => $r['memberNumber'], 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')),
+            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'lastNotifiedAt' => $r['lastNotifiedAt'] ?? null];
+    }
+    return $out;
+}
+
+function membership_reeder_set($memberNumber, $enrolled) {
+    $memberNumber = trim((string)$memberNumber);
+    if ($memberNumber === '') return false;
+    $file = membership_reeder_members_file();
+    return membership_with_lock($file, function () use ($file, $memberNumber, $enrolled) {
+        $rows = membership_reeder_rows();
+        $has = false;
+        foreach ($rows as $r) { if ((string)$r['memberNumber'] === $memberNumber) $has = true; }
+        if ($enrolled) {
+            if ($has) return true;
+            $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
+        } else {
+            if (!$has) return true;
+            $rows = array_values(array_filter($rows, function ($r) use ($memberNumber) { return (string)$r['memberNumber'] !== $memberNumber; }));
+        }
+        return membership_write_json($file, $rows) ? true : false;
+    });
+}
+
+function membership_reeder_is_enrolled($memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    if ($memberNumber === '') return false;
+    foreach (membership_reeder_rows() as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; }
+    return false;
+}
+
+// Fills {{field}} placeholders from one roster row. Unknown placeholders and missing values become empty text.
+function membership_reeder_render($template, $member, $signedInAt) {
+    $vals = [];
+    foreach (MEMBERSHIP_REEDER_FIELDS as $k => $label) { $vals[$k] = (string)($member[$k] ?? ''); }
+    $vals['fullName'] = trim(($member['firstName'] ?? '') . ' ' . ($member['lastName'] ?? ''));
+    $vals['signedInAt'] = $signedInAt;
+    return preg_replace_callback('/\{\{\s*([A-Za-z]+)\s*\}\}/', function ($m) use ($vals) { return $vals[$m[1]] ?? ''; }, (string)$template);
+}
+
+// Sends the Reeder email for one member. $to is the recipient (the saved Reeder address, or the developer mailbox for
+// the test button). Returns true or an error string. Never throws: a failed email must never break a sign-in.
+function membership_reeder_send($member, $to) {
+    try {
+        require_once __DIR__ . '/mailer.php';
+        $set = membership_reeder_settings();
+        $when = date('n/j/Y g:i A T');
+        $subject = str_replace(["\r", "\n"], ' ', membership_reeder_render($set['subject'], $member, $when));
+        $body = membership_reeder_render($set['body'], $member, $when);
+        return membership_send_mail($to, $subject, $body);
+    } catch (Throwable $e) {
+        return 'Email failed.';
+    }
+}
+
+// Called right after a member signs in through their own access link / cookie. Does nothing unless an address is
+// set and the member is enrolled; throttled to one email per member per MEMBERSHIP_REEDER_MIN_GAP.
+function membership_reeder_notify($memberNumber) {
+    try {
+        $memberNumber = trim((string)$memberNumber);
+        if ($memberNumber === '' || !membership_reeder_is_enrolled($memberNumber)) return;
+        $set = membership_reeder_settings();
+        if ($set['toEmail'] === '') return;
+        $member = null;
+        foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === $memberNumber) { $member = $m; break; } }
+        if (!$member) return;
+        $file = membership_reeder_members_file();
+        $send = membership_with_lock($file, function () use ($file, $memberNumber) {
+            $rows = membership_reeder_rows();
+            foreach ($rows as &$r) {
+                if ((string)$r['memberNumber'] !== $memberNumber) continue;
+                $last = isset($r['lastNotifiedAt']) ? strtotime($r['lastNotifiedAt']) : 0;
+                if ($last && time() - $last < MEMBERSHIP_REEDER_MIN_GAP) return false;
+                $r['lastNotifiedAt'] = gmdate('c');
+                return membership_write_json($file, $rows) ? true : false;
+            }
+            return false;
+        });
+        if ($send) membership_reeder_send($member, $set['toEmail']);
+    } catch (Throwable $e) { /* never block a sign-in */ }
 }

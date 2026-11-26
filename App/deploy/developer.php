@@ -30,6 +30,7 @@ function dev_status() {
     $out['permissions'] = array_map(function ($key, $label) {
         return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key)];
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
+    $out['reeder'] = ['members' => membership_reeder_list(), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [
@@ -125,6 +126,35 @@ if ($action === 'permission_save') {
 if ($action === 'permission_delete') {
     if (!membership_permission_delete((string)($body['permission'] ?? ''))) dev_out(422, ['ok' => false, 'error' => 'That permission cannot be deleted.']);
     dev_out(200, array_merge(dev_status(), ['message' => 'Permission deleted. Its approved list and sign-in links were removed.']));
+}
+
+if ($action === 'reeder_member_set') {
+    $mn = trim((string)($body['memberNumber'] ?? ''));
+    if ($mn === '') dev_out(422, ['ok' => false, 'error' => 'Missing member number.']);
+    $enroll = !empty($body['enrolled']);
+    if (!membership_reeder_set($mn, $enroll)) dev_out(500, ['ok' => false, 'error' => 'Could not save that change.']);
+    dev_out(200, array_merge(dev_status(), ['message' => $enroll ? 'Member added to the Reeder Reward Program.' : 'Member removed from the Reeder Reward Program.']));
+}
+
+if ($action === 'reeder_settings_save') {
+    $err = membership_reeder_settings_save($body['toEmail'] ?? '', $body['subject'] ?? '', $body['body'] ?? '');
+    if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Reeder email settings saved.']));
+}
+
+if ($action === 'reeder_test') {
+    // Sends the template, filled in for the chosen (or first enrolled) member, to the developer recovery mailbox only
+    // -- never to Reeder -- so the wording can be checked.
+    $mn = trim((string)($body['memberNumber'] ?? ''));
+    $sample = null;
+    foreach (membership_roster() as $m) {
+        $n = (string)($m['memberNumber'] ?? '');
+        if (($mn !== '' && $n === $mn) || ($mn === '' && membership_reeder_is_enrolled($n))) { $sample = $m; break; }
+    }
+    if (!$sample) dev_out(422, ['ok' => false, 'error' => 'Add at least one member to the program first, so there is someone to fill the template in with.']);
+    $r = membership_reeder_send($sample, membership_mail_recipient());
+    if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The test email could not be sent.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the developer mailbox (not to Reeder).']));
 }
 
 if ($action === 'access_create') {

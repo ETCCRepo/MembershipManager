@@ -48,6 +48,7 @@ if (!membership_is_authenticated() && isset($_GET['access'])) {
         membership_login_record('access:' . $ip, $label !== false);
         if ($label !== false) {
             membership_login_success('link:' . $label);
+            membership_reeder_notify($GLOBALS['membership_access_last_member'] ?? null);
             membership_access_cookie_set($token);
             header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
             exit;
@@ -66,6 +67,7 @@ if (!membership_is_authenticated() && isset($_COOKIE[MEMBERSHIP_ACCESS_COOKIE]))
         if ($label !== false) {
             membership_login_record('access:' . $ip, true);
             membership_login_success('link:' . $label);
+            membership_reeder_notify($GLOBALS['membership_access_last_member'] ?? null);
         } else {
             membership_access_cookie_clear(); // stale/revoked -- stop sending it on every future request
         }

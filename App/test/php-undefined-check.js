@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 
 // Session keys and the like that look like callback names but are plain strings.
-const NOT_FUNCTIONS = /^membership_(authenticated|csrf|auth_version|auth_via|last_seen|dev_until)$/;
+const NOT_FUNCTIONS = /^membership_(authenticated|csrf|auth_version|auth_via|access_last_member|last_seen|dev_until)$/;
 
 function check(dir) {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".php") && f !== "secrets.php");
