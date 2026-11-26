@@ -90,6 +90,7 @@
     },
     ingestImportLog: function (log) { state.importLog = Array.isArray(log) ? log : []; renderViews(); },
     ingestSnapshots: function (snaps) { state.snapshots = Array.isArray(snaps) ? snaps : []; renderViews(); },
+    ingestAccessReport: function (rows) { state.dev.accessReport = Array.isArray(rows) ? rows : []; renderViews(); },
     ingestReeder: function (rows) { state.reeder = Array.isArray(rows) ? rows : []; renderViews(); },
     ingestSettings: function (st) { if (st && typeof st === "object") { state.settings = { renewalStart: st.renewalStart || "10-01", renewalEnd: st.renewalEnd || "12-31", autoRenewDate: st.autoRenewDate || "10-01", renewalSnapshot: st.renewalSnapshot || "02-01", renewalYears: yearsOf(st) }; renderViews(); } },
     ingestSync: function (sy) { state.sync = sy && typeof sy === "object" ? sy : null; renderViews(); }
@@ -852,17 +853,11 @@
   }
 
   // ---------- Access Control tab ----------
-  // Every member with any kind of access (approved for at least one permission). Only shown once the Developer
-  // menu is unlocked, because the server sends who is approved for what only then.
+  // Every member with any kind of access (approved for at least one permission). Sent with the page to every
+  // signed-in user, like the Reeder list.
   function buildAccessView() {
     var view = el("div", { class: "view" });
-    var rows = state.dev.accessReport;
-    if (!state.dev.unlocked || !rows) {
-      var go = el("button", { class: "btn primary", type: "button" }, ["Open Developer menu"]);
-      go.addEventListener("click", function () { openDeveloper(); });
-      view.appendChild(el("div", { class: "panel empty-state" }, [el("p", { text: "Who has access is shown once the Developer menu is unlocked." }), go]));
-      return view;
-    }
+    var rows = state.dev.accessReport || [];
     var header = ["Name", "Member #", "Email", "Permissions", "Active links", "Last sign-in"];
     function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never"]; }
     function exportCsv() { download("access-control.csv", I.toCsv(header, rows.map(cells))); }
@@ -892,9 +887,7 @@
       .concat(reportButtons("reeder", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); })));
     view.appendChild(toolbar);
     if (!rows.length) {
-      var go = el("button", { class: "btn primary", type: "button" }, ["Add members (Developer → Reeder Reward Program)"]);
-      go.addEventListener("click", function () { openDeveloper(); });
-      view.appendChild(el("div", { class: "panel empty-state" }, [el("p", { text: "No members have opted in to the Reeder Rewards Program yet." }), go]));
+      view.appendChild(el("div", { class: "panel empty-state", text: "No members have opted in to the Reeder Rewards Program yet." }));
       return view;
     }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
