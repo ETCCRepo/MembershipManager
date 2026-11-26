@@ -319,6 +319,8 @@ body.report-open .modal-backdrop.top { z-index: 430; }
   body.print-modal .modal-backdrop.no-print { display: block !important; position: static; background: none; padding: 0; }
   body.print-modal .modal { max-width: none; max-height: none; overflow: visible; box-shadow: none; border-radius: 0; }
   body.print-modal .modal-head .btn { display: none !important; }
+  body.print-modal #emailLogModal { position: static !important; background: none !important; display: block !important; }
+  body.print-modal #emailLogModal .modal-body { max-width: none !important; max-height: none !important; overflow: visible !important; width: auto !important; padding: 0 !important; }
   body.print-modal .modal-table { max-height: none !important; overflow: visible !important; }
 }
 

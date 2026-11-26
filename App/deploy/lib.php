@@ -1366,3 +1366,60 @@ function membership_report_text($which) {
     if (!$rows) $lines[] = 'Nobody has been approved for any permission yet.';
     return ['ETCC Membership Manager — Access Control list', implode("\n", $lines) . "\n"];
 }
+
+
+// ---- Email log (Admin -> Email log): every email the site sends or fails to send, newest last in the file, capped at
+// the most recent 500. The stored copy of the message has its secret links hidden: a sign-in link (?access=...) or a
+// password-reset link (?token=...) is replaced by [hidden], because those links ARE the credential and the log must
+// never become a place where one can be lifted. Written from membership_send_mail (mailer.php).
+const MEMBERSHIP_EMAIL_LOG_MAX = 500;
+
+function membership_email_log_file() { return membership_data_dir() . '/email-log.json'; }
+
+function membership_email_log_redact($text) {
+    return preg_replace('/([?&](?:access|token)=)[A-Za-z0-9_\-]+/', '$1[hidden]', (string)$text);
+}
+
+function membership_email_log_add($to, $cc, $bcc, $subject, $body, $result) {
+    try {
+        $file = membership_email_log_file();
+        $entry = ['id' => bin2hex(random_bytes(6)), 'at' => gmdate('c'), 'to' => (string)$to, 'cc' => (string)$cc, 'bcc' => (string)$bcc,
+            'subject' => (string)$subject, 'body' => membership_email_log_redact($body), 'ok' => $result === true,
+            'error' => $result === true ? '' : substr((string)$result, 0, 300)];
+        membership_with_lock($file, function () use ($file, $entry) {
+            $rows = membership_read_json($file, []);
+            if (!is_array($rows)) $rows = [];
+            $rows[] = $entry;
+            if (count($rows) > MEMBERSHIP_EMAIL_LOG_MAX) $rows = array_slice($rows, -MEMBERSHIP_EMAIL_LOG_MAX);
+            return membership_write_json($file, $rows) ? true : false;
+        });
+    } catch (Throwable $e) { /* logging must never stop an email */ }
+}
+
+// Newest first, without the message bodies (fetch one with membership_email_log_get).
+function membership_email_log_list() {
+    $rows = membership_read_json(membership_email_log_file(), []);
+    if (!is_array($rows)) return [];
+    $out = [];
+    foreach (array_reverse($rows) as $r) {
+        $out[] = ['id' => $r['id'] ?? '', 'at' => $r['at'] ?? null, 'to' => $r['to'] ?? '', 'cc' => $r['cc'] ?? '', 'bcc' => $r['bcc'] ?? '',
+            'subject' => $r['subject'] ?? '', 'ok' => !empty($r['ok']), 'error' => $r['error'] ?? ''];
+    }
+    return $out;
+}
+
+function membership_email_log_get($id) {
+    foreach (membership_read_json(membership_email_log_file(), []) as $r) { if (($r['id'] ?? '') === $id) return $r; }
+    return null;
+}
+
+function membership_email_log_delete($id) {
+    $file = membership_email_log_file();
+    return membership_with_lock($file, function () use ($file, $id) {
+        $rows = membership_read_json($file, []);
+        if (!is_array($rows)) return false;
+        $kept = array_values(array_filter($rows, function ($r) use ($id) { return ($r['id'] ?? '') !== $id; }));
+        if (count($kept) === count($rows)) return false;
+        return membership_write_json($file, $kept) ? true : false;
+    });
+}

@@ -1272,6 +1272,7 @@
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
       if (j.accessReport) state.dev.accessReport = j.accessReport;
+      if (j.emailLog) state.dev.emailLog = j.emailLog;
       if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
@@ -1809,6 +1810,62 @@
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSearch]));
     rwBox.appendChild(rwResults);
     view.appendChild(makeCollapsible(rwBox, "dev:reeder"));
+
+    // Email log: every email the website sent (or failed to send), newest first. View opens the full message; Delete
+    // removes just that entry. Secret links inside a message are hidden in the stored copy.
+    var elog = state.dev.emailLog || [];
+    var elBox = el("div", { class: "panel pw-form wide xwide" }, [el("h3", { text: "Email log" }),
+      el("div", { class: "hint", text: "Every email the website sends, newest first (the last 500 are kept). Sign-in and password-reset links inside a message are shown as [hidden]." })]);
+    function showEmail(entry) {
+      var old = document.getElementById("emailLogModal");
+      if (old) old.remove();
+      function close() { var m = document.getElementById("emailLogModal"); if (m) m.remove(); }
+      var closeBtn = el("button", { class: "btn", type: "button" }, ["Close"]);
+      closeBtn.addEventListener("click", close);
+      var printBtn = el("button", { class: "btn", type: "button" }, ["🖨 Print"]);
+      printBtn.addEventListener("click", function () { document.body.classList.add("print-modal"); window.print(); document.body.classList.remove("print-modal"); });
+      var meta = el("div", { style: "margin-bottom:10px;line-height:1.6" }, [
+        el("div", {}, [el("b", { text: "Date: " }), fmtDateTime(entry.at)]),
+        el("div", {}, [el("b", { text: "To: " }), entry.to || ""]),
+        entry.cc ? el("div", {}, [el("b", { text: "Cc: " }), entry.cc]) : null,
+        entry.bcc ? el("div", {}, [el("b", { text: "Bcc: " }), entry.bcc]) : null,
+        el("div", {}, [el("b", { text: "Subject: " }), entry.subject || ""]),
+        el("div", {}, [el("b", { text: "Status: " }), entry.ok ? "Sent" : "Failed" + (entry.error ? " — " + entry.error : "")])
+      ]);
+      var bodyBox = el("pre", { style: "white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:14px;background:#f6f7f9;border:1px solid #e3e6ea;border-radius:7px;padding:12px;margin:0" });
+      bodyBox.textContent = entry.body || "";
+      var card = el("div", { class: "modal-body", style: "background:#fff;border-radius:10px;padding:18px;max-width:760px;width:92%;max-height:86vh;overflow:auto" }, [
+        el("div", { class: "toolbar no-print" }, [el("h3", { text: "Email", style: "margin:0" }), el("span", { class: "spacer" }), printBtn, closeBtn]), meta, bodyBox]);
+      var overlay = el("div", { id: "emailLogModal", style: "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000" }, [card]);
+      overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+      document.body.appendChild(overlay);
+    }
+    if (!elog.length) elBox.appendChild(el("div", { class: "hint", text: "No emails have been sent yet." }));
+    else elBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, ["Date", "To", "Cc", "Bcc", "Subject", "Status", ""].map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, elog.map(function (r) {
+        var view = el("button", { class: "btn", type: "button" }, ["View"]);
+        view.addEventListener("click", function () {
+          view.disabled = true;
+          devApi("email_log_get", { id: r.id }).then(function (j) {
+            view.disabled = false;
+            if (j && j.ok) showEmail(j.email); else window.alert((j && j.error) || "Could not open that email.");
+          }).catch(function () { view.disabled = false; window.alert("Could not reach the server."); });
+        });
+        var del = el("button", { class: "btn", type: "button" }, ["Delete"]);
+        del.addEventListener("click", function () {
+          if (!window.confirm("Delete this log entry (" + (r.subject || "email") + " to " + r.to + ")? This only removes the log entry; it cannot be undone.")) return;
+          del.disabled = true;
+          devApi("email_log_delete", { id: r.id }).then(function (j) {
+            del.disabled = false;
+            if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not delete that entry.");
+          }).catch(function () { del.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+        });
+        return el("tr", {}, [fmtDateTime(r.at), r.to, r.cc, r.bcc, r.subject, r.ok ? "Sent" : "Failed"].map(function (c) { return el("td", { text: String(c == null ? "" : c) }); })
+          .concat([el("td", { class: "actions-cell" }, [view, " ", del])]));
+      }))
+    ]), "email-log")]));
+    view.appendChild(makeCollapsible(elBox, "dev:emaillog"));
 
     view.appendChild(makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system"));
     setTimeout(renderSystemCheck, 0);

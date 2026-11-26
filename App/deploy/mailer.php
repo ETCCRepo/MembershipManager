@@ -28,11 +28,17 @@ function membership_smtp_config() {
         'fromName' => 'ETCC Membership Manager'];
 }
 
-// Returns true, or a string describing why the message could not be sent.
-function membership_send_mail($to, $subject, $body) {
+// Returns true, or a string describing why the message could not be sent. EVERY email the site sends goes through here,
+// so this is the one place each send (or failed send) is written to the Admin -> Email log (membership_email_log_add).
+// $cc / $bcc are optional comma-separated address lists.
+function membership_send_mail($to, $subject, $body, $cc = '', $bcc = '') {
+    $to = membership_mail_header_safe($to); $subject = membership_mail_header_safe($subject);
+    $cc = membership_mail_header_safe($cc); $bcc = membership_mail_header_safe($bcc);
     $cfg = membership_smtp_config();
-    if ($cfg === null) return 'Email is not set up: add the SMTP settings to secrets.php (see secrets.example.php).';
-    return membership_smtp_send($cfg, membership_mail_header_safe($to), membership_mail_header_safe($subject), $body);
+    $result = $cfg === null ? 'Email is not set up: add the SMTP settings to secrets.php (see secrets.example.php).'
+        : membership_smtp_send($cfg, $to, $subject, $body, $cc, $bcc);
+    if (function_exists('membership_email_log_add')) membership_email_log_add($to, $cc, $bcc, $subject, $body, $result);
+    return $result;
 }
 
 // Reads one SMTP reply; multi-line replies ("250-...") end at "250 ...".
@@ -55,7 +61,7 @@ function membership_smtp_cmd($fp, $cmd, $expect, $label) {
     return $resp;
 }
 
-function membership_smtp_send($cfg, $to, $subject, $body) {
+function membership_smtp_send($cfg, $to, $subject, $body, $cc = '', $bcc = '') {
     $host = (string)$cfg['host'];
     $port = (int)($cfg['port'] ?? 465);
     $secure = strtolower((string)($cfg['secure'] ?? 'ssl'));
@@ -81,8 +87,13 @@ function membership_smtp_send($cfg, $to, $subject, $body) {
         membership_smtp_cmd($fp, base64_encode((string)($cfg['password'] ?? '')), 235, 'the SMTP password');
         membership_smtp_cmd($fp, "MAIL FROM:<$from>", 250, 'the From address');
         membership_smtp_cmd($fp, "RCPT TO:<$to>", [250, 251], 'the recipient');
+        foreach ([$cc, $bcc] as $list) {
+            foreach (array_filter(array_map('trim', explode(',', (string)$list))) as $extra) {
+                if (filter_var($extra, FILTER_VALIDATE_EMAIL)) membership_smtp_cmd($fp, "RCPT TO:<$extra>", [250, 251], 'a Cc/Bcc recipient');
+            }
+        }
         membership_smtp_cmd($fp, 'DATA', 354, 'DATA');
-        $headers = "From: \"$fromName\" <$from>\r\nTo: <$to>\r\nSubject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n" .
+        $headers = "From: \"$fromName\" <$from>\r\nTo: <$to>\r\n" . ($cc !== '' ? "Cc: $cc\r\n" : '') . "Subject: =?UTF-8?B?" . base64_encode($subject) . "?=\r\n" .
             'Date: ' . date('r') . "\r\nMessage-ID: <" . bin2hex(random_bytes(8)) . '@' . $me . ">\r\n" .
             "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit";
         $text = preg_replace('/^\./m', '..', preg_replace('/\r\n|\r|\n/', "\r\n", $body)); // normalize + dot-stuff
