@@ -179,6 +179,41 @@ if ($action === 'access_create') {
         'message' => 'New access link for ' . $label . ' — copy it now; it will not be shown again.']));
 }
 
+if ($action === 'access_resend') {
+    // A link's token is stored only as a hash, so a lost link cannot be re-sent; instead a NEW link is made for the same
+    // member + permission and emailed to the member's current roster address. The old link is left alone (revoke it
+    // separately if it may have fallen into the wrong hands).
+    $id = (string)($body['id'] ?? '');
+    $row = null;
+    foreach (membership_access_read() as $r) { if (($r['id'] ?? '') === $id) { $row = $r; break; } }
+    if (!$row || !empty($row['revoked']) || empty($row['memberNumber']) || empty($row['permission'])) {
+        dev_out(422, ['ok' => false, 'error' => 'Only an active link the member requested themselves can be re-sent. For a link you made by hand, create a new one.']);
+    }
+    $perms = membership_permissions();
+    if (!isset($perms[$row['permission']]) || !membership_permission_check($row['permission'], $row['memberNumber'])) {
+        dev_out(422, ['ok' => false, 'error' => 'That member is no longer approved for this permission.']);
+    }
+    $member = null;
+    foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === (string)$row['memberNumber']) { $member = $m; break; } }
+    $email = trim((string)($member['email'] ?? ''));
+    if (!$member || !filter_var($email, FILTER_VALIDATE_EMAIL)) dev_out(422, ['ok' => false, 'error' => 'There is no email address on the roster for that member.']);
+    $wait = membership_access_request_wait($email, $row['permission']);
+    if ($wait > 0) dev_out(429, ['ok' => false, 'error' => 'A link was emailed to them a moment ago. Try again in ' . (int)ceil($wait / 60) . ' minute(s).']);
+    $name = trim(($member['firstName'] ?? '') . ' ' . ($member['lastName'] ?? '')) ?: $email;
+    $token = membership_access_create($name, $row['memberNumber'], $row['permission']);
+    if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create a new link. Nothing was sent.']);
+    $what = $perms[$row['permission']];
+    $text = "A new sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
+        "Use it here:\n" . membership_reset_base_url('') . '?access=' . $token . "\n\n" .
+        "This link signs you in without a password and keeps working on this device until it is revoked. " .
+        "If you didn't expect this, you can ignore this email.";
+    if (membership_send_mail($email, 'ETCC Membership Manager — your ' . strtolower($what) . ' link', $text) !== true) {
+        dev_out(500, ['ok' => false, 'error' => 'The email could not be sent.']);
+    }
+    membership_access_request_record($email, $row['permission']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'A new link was emailed to ' . $email . '.']));
+}
+
 if ($action === 'access_revoke') {
     $id = (string)($body['id'] ?? '');
     if ($id === '' || !membership_access_revoke($id)) dev_out(500, ['ok' => false, 'error' => 'Could not revoke that link.']);

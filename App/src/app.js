@@ -1614,13 +1614,25 @@
             if (!window.confirm("Revoke the access link for " + r.label + "? It will stop working immediately.")) return;
             devApi("access_revoke", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not revoke."); });
           });
+          var mailBtn = null;
+          if (r.memberNumber && !r.revoked) {
+            mailBtn = el("button", { class: "btn", type: "button", title: "Make a new link and email it to this member" }, ["Email link"]);
+            mailBtn.addEventListener("click", function () {
+              if (!window.confirm("Email " + r.label + " a new sign-in link? (Their current link keeps working unless you revoke it.)")) return;
+              mailBtn.disabled = true;
+              devApi("access_resend", { id: r.id }).then(function (j) {
+                mailBtn.disabled = false;
+                if (j && j.ok) { window.alert(j.message || "Sent."); applyDev(j, false); } else window.alert((j && j.error) || "Could not send the link.");
+              }).catch(function () { mailBtn.disabled = false; window.alert("Could not reach the server. Nothing was sent."); });
+            });
+          }
           var delLinkBtn = el("button", { class: "btn", type: "button" }, ["Delete"]);
           delLinkBtn.addEventListener("click", function () {
             if (!window.confirm("Delete the access link for " + r.label + "? It stops working and is removed from this list. This cannot be undone.")) return;
             devApi("access_delete", { id: r.id }).then(function (j) { if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not delete."); });
           });
           return el("tr", {}, [r.label, fmtDateTime(r.createdAt), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", String(r.useCount || 0), r.revoked ? "Revoked" : "Active"]
-            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [revokeBtn, " ", delLinkBtn])]));
+            .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, (mailBtn ? [mailBtn, " "] : []).concat([revokeBtn, " ", delLinkBtn]))]));
         }))
       ]), "accessLinks")]));
     }

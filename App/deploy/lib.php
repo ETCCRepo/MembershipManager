@@ -534,7 +534,8 @@ function membership_access_read() {
 function membership_access_list() {
     return array_values(array_map(function ($r) {
         return ['id' => $r['id'], 'label' => $r['label'], 'createdAt' => $r['createdAt'],
-            'lastUsedAt' => $r['lastUsedAt'] ?? null, 'useCount' => $r['useCount'] ?? 0, 'revoked' => !empty($r['revoked'])];
+            'lastUsedAt' => $r['lastUsedAt'] ?? null, 'useCount' => $r['useCount'] ?? 0, 'revoked' => !empty($r['revoked']),
+            'memberNumber' => $r['memberNumber'] ?? null, 'permission' => $r['permission'] ?? null];
     }, membership_access_read()));
 }
 
