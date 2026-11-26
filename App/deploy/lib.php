@@ -1298,10 +1298,11 @@ function membership_reeder_notify($memberNumber) {
 function membership_access_report() {
     $by = [];
     foreach (membership_permissions() as $key => $label) {
-        foreach (membership_permission_list($key) as $r) {
+        foreach (membership_permission_list($key, true) as $r) {
             $n = (string)$r['memberNumber'];
-            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null];
-            $by[$n]['permissions'][] = $label;
+            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null, 'status' => 'Revoked'];
+            $by[$n]['permissions'][] = $r['revoked'] ? $label . ' (revoked)' : $label;
+            if (!$r['revoked']) $by[$n]['status'] = 'Active';
         }
     }
     foreach (membership_access_read() as $l) {
@@ -1331,9 +1332,9 @@ function membership_report_text($which) {
         return ['ETCC Membership Manager — Reeder Rewards Program members', implode("\n", $lines) . "\n"];
     }
     $rows = membership_access_report();
-    $lines = ['Members with access (' . count($rows) . ')', ''];
+    $lines = ['Members with access (' . count($rows) . ', including revoked)', ''];
     foreach ($rows as $r) {
-        $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . implode(', ', $r['permissions']) .
+        $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . $r['status'] . ' | ' . implode(', ', $r['permissions']) .
             ' | active links: ' . $r['links'] . ($r['lastUsedAt'] ? ' | last sign-in ' . membership_report_date($r['lastUsedAt']) : '');
     }
     if (!$rows) $lines[] = 'Nobody has been approved for any permission yet.';
