@@ -1359,9 +1359,9 @@
       return view;
     }
     if (d.system && d.system.developerPasswordIsInitial) {
-      view.appendChild(el("div", { class: "errors", text: "The developer password is still the initial one. Change it below." }));
+      view.appendChild(el("div", { class: "errors", text: "The Admin password is still the initial one. Change it below." }));
     }
-    var lock = el("button", { class: "btn" }, ["🔒 Lock developer menu"]);
+    var lock = el("button", { class: "btn" }, ["🔒 Lock Admin menu"]);
     lock.addEventListener("click", function () { devApi("lock").then(function (j) { applyDev(j); }); });
     view.appendChild(el("div", { class: "toolbar" }, [lock]));
 
@@ -1370,10 +1370,10 @@
       "The password everyone uses to open this site. Changing it signs out all other browsers immediately. At least " + MIN_PASSWORD + " characters.",
       [n1, n2], "change_site_password", function () { return { newPassword: n1.input.value }; }, "Change website password"));
 
-    var d1 = passwordField("New developer password", "new-password"), d2 = passwordField("Confirm new developer password", "new-password");
-    view.appendChild(passwordForm("Change developer password",
+    var d1 = passwordField("New Admin password", "new-password"), d2 = passwordField("Confirm new Admin password", "new-password");
+    view.appendChild(passwordForm("Change Admin password",
       "The password for this Admin area; it also opens the website once it has been changed. At least " + MIN_PASSWORD + " characters.",
-      [d1, d2], "change_dev_password", function () { return { newPassword: d1.input.value }; }, "Change developer password"));
+      [d1, d2], "change_dev_password", function () { return { newPassword: d1.input.value }; }, "Change Admin password"));
 
     // Renewal dates: month and day only. Memberships expire on the END date; the window repeats every year.
     var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
