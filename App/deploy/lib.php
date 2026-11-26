@@ -428,13 +428,16 @@ function membership_permission_check($key, $memberNumber) {
 }
 
 // Looks up a roster member by email (case-insensitive); returns the member row or null.
-function membership_member_by_email($email) {
+// A couple sharing one household email are two separate roster rows with the same address (normal for this
+// club), so a single "the" member for an email does not exist in general -- returns every roster row with it.
+function membership_members_by_email($email) {
     $email = trim(strtolower((string)$email));
-    if ($email === '') return null;
+    if ($email === '') return [];
+    $out = [];
     foreach (membership_read_json(membership_members_file(), []) as $m) {
-        if (strtolower((string)($m['email'] ?? '')) === $email) return $m;
+        if (strtolower((string)($m['email'] ?? '')) === $email) $out[] = $m;
     }
-    return null;
+    return $out;
 }
 
 function membership_access_file() {

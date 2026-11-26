@@ -27,8 +27,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Enter a valid email address.';
         } else {
-            $member = membership_member_by_email($email);
-            $approved = $member && membership_permission_check($permission, $member['memberNumber'] ?? '');
+            // A couple can share one household email; check every roster row that uses it and grant access for
+            // whichever one (if any) is actually approved -- not just whichever happened to be listed first.
+            $member = null;
+            foreach (membership_members_by_email($email) as $m) {
+                if (membership_permission_check($permission, $m['memberNumber'] ?? '')) { $member = $m; break; }
+            }
+            $approved = $member !== null;
             membership_login_record('getaccess:' . $ip, $approved);
             if (!$approved) {
                 $result = 'declined';
