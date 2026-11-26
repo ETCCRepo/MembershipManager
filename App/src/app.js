@@ -860,8 +860,8 @@
   function buildAccessView() {
     var view = el("div", { class: "view" });
     var rows = state.dev.accessReport || [];
-    var header = ["Name", "Member #", "Email", "Status", "Permissions", "Active links", "Last sign-in", "Link revoked"];
-    function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.status || "Active", r.permissions.join(", "), String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", r.revokedAt ? fmtDateTime(r.revokedAt) : ""]; }
+    var header = ["Name", "Member #", "Email", "Status", "Permissions", "Approved", "Active links", "Last sign-in", "Link revoked"];
+    function cells(r) { return [r.name, String(r.memberNumber), r.email || "", r.status || "Active", r.permissions.join(", "), r.approvedAt ? fmtDateTime(r.approvedAt) : "", String(r.links), r.lastUsedAt ? fmtDateTime(r.lastUsedAt) : "never", r.revokedAt ? fmtDateTime(r.revokedAt) : ""]; }
     function exportCsv() { download("access-control.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " listed (" + rows.filter(function (r) { return r.status === "Revoked"; }).length + " revoked)" }), el("span", { class: "spacer" })].concat(reportButtons("access", exportCsv))));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "Nobody has been approved for any permission yet. Approve members in Admin → Access Control." })); return view; }

@@ -1311,8 +1311,9 @@ function membership_access_report() {
     foreach (membership_permissions() as $key => $label) {
         foreach (membership_permission_list($key, true) as $r) {
             $n = (string)$r['memberNumber'];
-            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null, 'status' => 'Revoked', 'revokedAt' => null];
+            if (!isset($by[$n])) $by[$n] = ['memberNumber' => $n, 'name' => $r['name'], 'email' => $r['email'], 'permissions' => [], 'links' => 0, 'lastUsedAt' => null, 'status' => 'Revoked', 'revokedAt' => null, 'approvedAt' => null];
             $by[$n]['permissions'][] = $r['revoked'] ? $label . ' (revoked)' : $label;
+            if (!$by[$n]['approvedAt'] || ($r['addedAt'] ?? '') < $by[$n]['approvedAt']) $by[$n]['approvedAt'] = $r['addedAt'] ?? null; // earliest approval
             if (!$r['revoked']) $by[$n]['status'] = 'Active';
             elseif (!empty($r['revokedAt']) && (!$by[$n]['revokedAt'] || $r['revokedAt'] > $by[$n]['revokedAt'])) $by[$n]['revokedAt'] = $r['revokedAt'];
         }
@@ -1346,7 +1347,7 @@ function membership_report_text($which) {
     $rows = membership_access_report();
     $lines = ['Members with access (' . count($rows) . ', including revoked)', ''];
     foreach ($rows as $r) {
-        $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . $r['status'] . ' | ' . implode(', ', $r['permissions']) .
+        $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | ' . $r['status'] . ' | ' . implode(', ', $r['permissions']) . ' | approved ' . membership_report_date($r['approvedAt']) .
             ' | active links: ' . $r['links'] . ($r['lastUsedAt'] ? ' | last sign-in ' . membership_report_date($r['lastUsedAt']) : '') . ($r['revokedAt'] ? ' | link revoked ' . membership_report_date($r['revokedAt']) : '');
     }
     if (!$rows) $lines[] = 'Nobody has been approved for any permission yet.';
