@@ -30,7 +30,8 @@
     detailMember: null, list: null, menuOpen: false,
     imp: null, chartPage: null, open: {}, secKeys: [], view: loadView(), settings: { renewalStart: "10-01", renewalEnd: "12-31", autoRenewDate: "10-01", renewalSnapshot: "02-01", renewalYears: {} }, sync: null,
     meetingEnd: null, meetingOpts: { joined: true, summary: true, renewals: true, anniversaries: true },
-    dev: { loading: false, unlocked: false, system: null, message: "", error: "" }
+    dev: { loading: false, unlocked: false, system: null, message: "", error: "" },
+    reeder: []
   };
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -89,6 +90,7 @@
     },
     ingestImportLog: function (log) { state.importLog = Array.isArray(log) ? log : []; renderViews(); },
     ingestSnapshots: function (snaps) { state.snapshots = Array.isArray(snaps) ? snaps : []; renderViews(); },
+    ingestReeder: function (rows) { state.reeder = Array.isArray(rows) ? rows : []; renderViews(); },
     ingestSettings: function (st) { if (st && typeof st === "object") { state.settings = { renewalStart: st.renewalStart || "10-01", renewalEnd: st.renewalEnd || "12-31", autoRenewDate: st.autoRenewDate || "10-01", renewalSnapshot: st.renewalSnapshot || "02-01", renewalYears: yearsOf(st) }; renderViews(); } },
     ingestSync: function (sy) { state.sync = sy && typeof sy === "object" ? sy : null; renderViews(); }
   };
@@ -165,7 +167,7 @@
     state.secKeys = [];
     app.appendChild(buildTabs());
     var view = state.tab === "members" ? buildMembersView() :
-      state.tab === "developer" ? buildDeveloperView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
+      state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
     if (state.secKeys.length >= 5) view.insertBefore(sectionControls(), view.firstChild);
     app.appendChild(view);
     renderListModal();
@@ -173,7 +175,7 @@
     renderChartPage();
   }
   function buildTabs() {
-    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"]];
+    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"], ["reeder", "Reeder Rewards"]];
     var bar = el("div", { class: "tabs no-print", role: "tablist" }, tabs.map(function (t) {
       var d = el("div", { class: "tab" + (state.tab === t[0] ? " active" : ""), text: t[1], role: "tab", tabindex: "0" });
       d.addEventListener("click", function () { selectTab(t[0]); });
@@ -766,9 +768,9 @@
         columns = columns.concat([{ key: "perm:" + perm.key, label: perm.label, perm: true }]);
       });
     }
-    if (state.dev.unlocked && state.dev.reeder) {
+    if (state.reeder.length) {
       var rwSet = {};
-      state.dev.reeder.members.forEach(function (r) { rwSet[String(r.memberNumber)] = true; });
+      state.reeder.forEach(function (r) { rwSet[String(r.memberNumber)] = true; });
       permHas["perm:__reeder"] = rwSet;
       columns = columns.concat([{ key: "perm:__reeder", label: "Reeder Rewards", perm: true }]);
     }
@@ -827,6 +829,40 @@
     exp.addEventListener("click", function () { var t = memberRows(shown); download("members.csv", I.toCsv(t.header, t.rows)); });
     renderBody();
     view.appendChild(el("div", { class: "tablewrap" }, [table]));
+    return view;
+  }
+
+  // ---------- Reeder Rewards Program ----------
+  // Members who opted in to the Reeder Chevrolet rewards program, with their opt-in date. Managed in Developer.
+  function buildReederView() {
+    var view = el("div", { class: "view" });
+    var byNumber = {};
+    state.members.forEach(function (m) { byNumber[String(m.memberNumber)] = m; });
+    var rows = state.reeder.map(function (r) { return { m: byNumber[String(r.memberNumber)], r: r}; })
+      .filter(function (x) { return x.m; })
+      .sort(function (a, b) { return String(b.r.addedAt || "").localeCompare(String(a.r.addedAt || "")); });
+    var exp = el("button", { class: "btn" }, ["⬇ Export"]);
+    var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " in the program" }), el("span", { class: "spacer" }), exp]);
+    view.appendChild(toolbar);
+    if (!rows.length) {
+      var go = el("button", { class: "btn primary", type: "button" }, ["Add members (Developer → Reeder Reward Program)"]);
+      go.addEventListener("click", function () { openDeveloper(); });
+      view.appendChild(el("div", { class: "panel empty-state" }, [el("p", { text: "No members have opted in to the Reeder Rewards Program yet." }), go]));
+      return view;
+    }
+    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-in date"];
+    function cells(x) {
+      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : ""];
+    }
+    view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, rows.map(function (x) {
+        var tr = el("tr", {}, cells(x).map(function (c, i) { return el("td", { class: i === 0 ? "num" : "", text: c }); }));
+        tr.addEventListener("click", function () { state.detailMember = x.m; renderDetailModal(); });
+        return tr;
+      }))
+    ]), "reeder-tab")]));
+    exp.addEventListener("click", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); });
     return view;
   }
 
@@ -1198,7 +1234,7 @@
       if (j.syncLog) state.dev.syncLog = j.syncLog;
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
-      if (j.reeder) state.dev.reeder = j.reeder;
+      if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1728,7 +1764,7 @@
 
   function init() {
     var h = (location.hash || "").replace("#", "");
-    if (["dashboard", "renewals", "meeting", "members"].indexOf(h) !== -1) state.tab = h;
+    if (["dashboard", "renewals", "meeting", "members", "reeder"].indexOf(h) !== -1) state.tab = h;
     buildHeaderMenu();
     renderViews();
   }
