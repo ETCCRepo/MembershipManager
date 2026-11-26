@@ -1815,6 +1815,9 @@
     if (["dashboard", "renewals", "meeting", "members", "reeder", "access"].indexOf(h) !== -1) state.tab = h;
     buildHeaderMenu();
     renderViews();
+    // Always open at the very top: stop the browser restoring an old scroll position on reload.
+    try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) { /* ignore */ }
+    window.scrollTo(0, 0);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
