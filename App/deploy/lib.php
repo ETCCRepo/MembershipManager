@@ -359,6 +359,84 @@ function membership_login_success($via = 'password') {
 // a page only logged-in members can reach on the club's ClubExpress site). Only each token's SHA-256 hash is
 // stored, the same as the password-reset tokens; a leaked or revoked link affects only the one member it was
 // made for. Access links sign in at the normal (non-Developer) level and never grant the Developer menu.
+
+// ---- Permissions: a general, extensible system for approving members for a specific capability -- e.g. the
+// no-password "Website login" flow below, and whatever is added later. A permission is never inferred from
+// anything a browser or ClubExpress page sends; it is only ever a deliberate, visible, revocable admin action
+// here. Each permission's approved members are tracked by MEMBER NUMBER (not email), so approval survives a
+// member's email changing on a later ClubExpress import -- the email is always looked up live from the roster.
+const MEMBERSHIP_PERMISSIONS = ['website_login' => 'Website login'];
+
+function membership_permission_file($key) {
+    return membership_data_dir() . '/permission-' . preg_replace('/[^a-z0-9_]/', '', (string)$key) . '.json';
+}
+
+function membership_permission_read($key) {
+    $rows = membership_read_json(membership_permission_file($key), []);
+    return is_array($rows) ? $rows : [];
+}
+
+// Joined with the live roster so the Developer menu always shows each approved member's current name/email,
+// never a stale copy. Members no longer in the roster (left the club) are skipped.
+function membership_permission_list($key) {
+    $byNumber = [];
+    foreach (membership_read_json(membership_members_file(), []) as $m) {
+        if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m;
+    }
+    $out = [];
+    foreach (membership_permission_read($key) as $r) {
+        $m = $byNumber[(string)$r['memberNumber']] ?? null;
+        if (!$m) continue;
+        $out[] = ['memberNumber' => $r['memberNumber'], 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')),
+            'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt']];
+    }
+    return $out;
+}
+
+function membership_permission_approve($key, $memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    if (!isset(MEMBERSHIP_PERMISSIONS[$key]) || $memberNumber === '') return false;
+    $file = membership_permission_file($key);
+    return membership_with_lock($file, function () use ($file, $memberNumber) {
+        $rows = membership_read_json($file, []);
+        foreach ($rows as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; } // already approved
+        $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
+        return membership_write_json($file, $rows) ? true : false;
+    });
+}
+
+// Revokes the permission AND any access link that permission had issued for this member (self-service links are
+// tagged with the member number + permission they were created for; see membership_access_create).
+function membership_permission_revoke($key, $memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    $file = membership_permission_file($key);
+    $ok = membership_with_lock($file, function () use ($file, $memberNumber) {
+        $rows = membership_read_json($file, []);
+        $kept = array_values(array_filter($rows, function ($r) use ($memberNumber) { return (string)$r['memberNumber'] !== $memberNumber; }));
+        if (count($kept) === count($rows)) return false;
+        return membership_write_json($file, $kept) ? true : false;
+    });
+    membership_access_revoke_for_member($memberNumber, $key);
+    return $ok;
+}
+
+function membership_permission_check($key, $memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    if ($memberNumber === '') return false;
+    foreach (membership_permission_read($key) as $r) { if ((string)$r['memberNumber'] === $memberNumber) return true; }
+    return false;
+}
+
+// Looks up a roster member by email (case-insensitive); returns the member row or null.
+function membership_member_by_email($email) {
+    $email = trim(strtolower((string)$email));
+    if ($email === '') return null;
+    foreach (membership_read_json(membership_members_file(), []) as $m) {
+        if (strtolower((string)($m['email'] ?? '')) === $email) return $m;
+    }
+    return null;
+}
+
 function membership_access_file() {
     return membership_data_dir() . '/member-access.json';
 }
@@ -377,18 +455,91 @@ function membership_access_list() {
 }
 
 // Creates a new link for $label and returns the one-time token, or false.
-function membership_access_create($label) {
+// $memberNumber/$permission are set when this link was self-issued through the permission request flow, so
+// membership_access_revoke_for_member() can find and kill it when that permission is later revoked. An
+// admin-created link (Developer -> Member access links) leaves both null and is unaffected by any permission.
+function membership_access_create($label, $memberNumber = null, $permission = null) {
     $label = trim((string)$label);
     if ($label === '') return false;
     $token = 'mmaccess_' . bin2hex(random_bytes(24));
     $file = membership_access_file();
-    $ok = membership_with_lock($file, function () use ($file, $label, $token) {
+    $ok = membership_with_lock($file, function () use ($file, $label, $token, $memberNumber, $permission) {
         $rows = membership_access_read();
         $rows[] = ['id' => bin2hex(random_bytes(8)), 'label' => $label, 'hash' => hash('sha256', $token),
+            'memberNumber' => $memberNumber !== null ? (string)$memberNumber : null, 'permission' => $permission,
             'createdAt' => gmdate('c'), 'lastUsedAt' => null, 'useCount' => 0, 'revoked' => false];
         return membership_write_json($file, $rows);
     });
     return $ok ? $token : false;
+}
+
+// Revokes every (not already revoked) access link that was self-issued for $memberNumber under $permission.
+function membership_access_revoke_for_member($memberNumber, $permission) {
+    $memberNumber = (string)$memberNumber;
+    $file = membership_access_file();
+    return membership_with_lock($file, function () use ($file, $memberNumber, $permission) {
+        $rows = membership_access_read();
+        $changed = false;
+        foreach ($rows as &$r) {
+            if (($r['memberNumber'] ?? null) === $memberNumber && ($r['permission'] ?? null) === $permission && empty($r['revoked'])) {
+                $r['revoked'] = true;
+                $changed = true;
+            }
+        }
+        return $changed ? (membership_write_json($file, $rows) ? true : false) : true; // nothing to revoke is not an error
+    });
+}
+
+// ---- The long-lived "remembered browser" cookie: set once an access link (admin-created or self-issued) has
+// been used successfully, so a member doesn't have to keep reopening their link/email -- the SAME plain
+// ClubExpress link works every time after that. It carries the same kind of secret as an access link (not the
+// session id), scoped to the whole club domain so other sites on it can recognize it too (each one must still
+// ask sso-verify.php what it means; nothing trusts the cookie's mere presence as proof of itself).
+const MEMBERSHIP_ACCESS_COOKIE = 'mm_access';
+const MEMBERSHIP_ACCESS_COOKIE_TTL = 31536000; // ~1 year
+
+function membership_access_cookie_set($token) {
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $host = preg_replace('/[^a-z0-9.\-]/i', '', $_SERVER['HTTP_HOST'] ?? '');
+    // Bare host (no leading dot) so this only ever applies to this exact domain, never a different one that
+    // happens to share a suffix. Widen deliberately (e.g. to ".etccapps.com") only once every site on the
+    // domain is ready to receive this cookie.
+    setcookie(MEMBERSHIP_ACCESS_COOKIE, $token, ['expires' => time() + MEMBERSHIP_ACCESS_COOKIE_TTL, 'path' => '/',
+        'domain' => $host, 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
+}
+
+// ---- Self-service permission request throttle: at most one email per (address, permission) pair every
+// 5 minutes, independent of the per-IP login-style lockout in get-access.php -- stops one IP from flooding a
+// single member's inbox even while staying under the failed-attempt limit.
+const MEMBERSHIP_ACCESS_REQUEST_WAIT = 300;
+
+function membership_access_request_file() {
+    return membership_data_dir() . '/access-request-log.json';
+}
+
+function membership_access_request_wait($email, $permission) {
+    $key = hash('sha256', strtolower(trim((string)$email)) . '|' . $permission);
+    $all = membership_read_json(membership_access_request_file(), []);
+    return max(0, (int)($all[$key] ?? 0) + MEMBERSHIP_ACCESS_REQUEST_WAIT - time());
+}
+
+function membership_access_request_record($email, $permission) {
+    $key = hash('sha256', strtolower(trim((string)$email)) . '|' . $permission);
+    $file = membership_access_request_file();
+    membership_with_lock($file, function () use ($file, $key) {
+        $all = membership_read_json($file, []);
+        $now = time();
+        foreach ($all as $k => $t) { if ($t < $now - MEMBERSHIP_ACCESS_REQUEST_WAIT) unset($all[$k]); } // keep it small
+        $all[$key] = $now;
+        return membership_write_json($file, $all);
+    });
+}
+
+function membership_access_cookie_clear() {
+    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $host = preg_replace('/[^a-z0-9.\-]/i', '', $_SERVER['HTTP_HOST'] ?? '');
+    setcookie(MEMBERSHIP_ACCESS_COOKIE, '', ['expires' => time() - 3600, 'path' => '/', 'domain' => $host,
+        'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
 }
 
 function membership_access_revoke($id) {

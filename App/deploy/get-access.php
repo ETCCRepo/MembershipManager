@@ -1,0 +1,84 @@
+<?php
+// Public self-service page: the ONE plain link placed anywhere members would see it (a ClubExpress page,
+// an email footer, ...). It never carries a name or token -- a member picks which permission they want and
+// enters their email; the server checks that email against that permission's approved list (Developer ->
+// Permissions, tracked by member number) and, if approved, emails a one-time sign-in link to that address only.
+// See lib.php's membership_permission_* and membership_access_* functions, and the Member Permission Workflow
+// document for the full design.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+@include __DIR__ . '/secrets.php';
+require __DIR__ . '/lib.php';
+require __DIR__ . '/mailer.php';
+
+$h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+$ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+$result = null; // 'declined' | 'sent' | null (show the form)
+$errors = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $wait = membership_login_lockout_remaining('getaccess:' . $ip);
+    if ($wait > 0) {
+        $errors[] = 'Too many attempts from this connection. Try again in ' . (int)ceil($wait / 60) . ' minute(s).';
+    } else {
+        $permission = (string)($_POST['permission'] ?? '');
+        $email = trim((string)($_POST['email'] ?? ''));
+        if (!isset(MEMBERSHIP_PERMISSIONS[$permission])) {
+            $errors[] = 'Choose what you need access to.';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Enter a valid email address.';
+        } else {
+            $member = membership_member_by_email($email);
+            $approved = $member && membership_permission_check($permission, $member['memberNumber'] ?? '');
+            membership_login_record('getaccess:' . $ip, $approved);
+            if (!$approved) {
+                $result = 'declined';
+            } else {
+                $resendWait = membership_access_request_wait($email, $permission);
+                if ($resendWait > 0) {
+                    $errors[] = 'A link was already emailed a moment ago. Check that inbox (and spam folder), or try again in ' . (int)ceil($resendWait / 60) . ' minute(s).';
+                } else {
+                    $name = trim(($member['firstName'] ?? '') . ' ' . ($member['lastName'] ?? '')) ?: $email;
+                    $token = membership_access_create($name, $member['memberNumber'] ?? '', $permission);
+                    if ($token === false) {
+                        $errors[] = 'Could not create a sign-in link right now — please try again in a moment.';
+                    } else {
+                        $url = membership_reset_base_url('') . '?access=' . $token;
+                        $what = MEMBERSHIP_PERMISSIONS[$permission];
+                        $body = "A sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
+                            "Use it here:\n" . $url . "\n\n" .
+                            "This link signs you in without a password and keeps working on this device until it is revoked. " .
+                            "If you didn't request this, you can ignore this email — nothing happens unless someone opens the link.";
+                        if (membership_send_mail($email, 'ETCC Membership Manager — your ' . strtolower($what) . ' link', $body) === true) {
+                            membership_access_request_record($email, $permission);
+                            $result = 'sent';
+                        } else {
+                            $errors[] = 'Could not send the email right now — please try again in a moment.';
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+$options = '';
+foreach (MEMBERSHIP_PERMISSIONS as $key => $label) {
+    $options .= '<option value="' . $h($key) . '">' . $h($label) . '</option>';
+}
+
+if ($result === 'sent') {
+    $html = '<p class="success">Check your email for a sign-in link.</p>';
+} elseif ($result === 'declined') {
+    $html = '<div class="errors"><p style="margin:0">Permission not approved.</p></div>' .
+        '<p style="text-align:center">If you believe this is wrong, contact the club.</p>';
+} else {
+    $html = '';
+    if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
+    $html .= '<form method="post">' .
+        '<div class="form-row"><label for="f-perm">What do you need access to?</label>' .
+        '<select id="f-perm" name="permission" required style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit">' . $options . '</select></div>' .
+        '<div class="form-row"><label for="f-email">Your email address</label>' .
+        '<input type="email" id="f-email" name="email" required style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit"></div>' .
+        '<button type="submit" class="btn">Request access</button></form>';
+}
+membership_reset_page('Request Access', 'East Tennessee Corvette Club — Membership Manager', $html);

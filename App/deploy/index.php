@@ -37,17 +37,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
 }
 
 // A member access link (?access=TOKEN): signs in at the normal level, same throttle as the password, then
-// redirects to drop the token from the URL/history/Referer header.
+// redirects to drop the token from the URL/history/Referer header. Success also plants the long-lived
+// "remembered browser" cookie, so the SAME plain link works again later with no token in the URL at all.
 if (!membership_is_authenticated() && isset($_GET['access'])) {
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
     $wait = membership_login_lockout_remaining('access:' . $ip);
     if ($wait === 0) {
-        $label = membership_access_check((string)$_GET['access']);
+        $token = (string)$_GET['access'];
+        $label = membership_access_check($token);
         membership_login_record('access:' . $ip, $label !== false);
         if ($label !== false) {
             membership_login_success('link:' . $label);
+            membership_access_cookie_set($token);
             header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
             exit;
+        }
+    }
+}
+
+// No token in the URL, but the browser already carries the remembered-browser cookie from an earlier visit:
+// same check, same throttle, just a different place the secret came from. A revoked link's cookie fails here
+// exactly the same way it would as a URL token.
+if (!membership_is_authenticated() && isset($_COOKIE[MEMBERSHIP_ACCESS_COOKIE])) {
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $wait = membership_login_lockout_remaining('access:' . $ip);
+    if ($wait === 0) {
+        $label = membership_access_check((string)$_COOKIE[MEMBERSHIP_ACCESS_COOKIE]);
+        if ($label !== false) {
+            membership_login_record('access:' . $ip, true);
+            membership_login_success('link:' . $label);
+        } else {
+            membership_access_cookie_clear(); // stale/revoked -- stop sending it on every future request
         }
     }
 }

@@ -1172,6 +1172,7 @@
       if (j.mail) state.dev.mail = j.mail;
       if (j.syncLog) state.dev.syncLog = j.syncLog;
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
+      if (j.permissions) state.dev.permissions = j.permissions;
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1511,6 +1512,65 @@
       ]), "accessLinks")]));
     }
     view.appendChild(makeCollapsible(alBox, "dev:access"));
+
+    // Permissions: a general, extensible list of grantable capabilities (today just "Website login"). Each has
+    // its own roster checklist -- checking someone approves them for that permission only, by member number;
+    // unchecking revokes it (and any sign-in link it issued) immediately. See the Member Permission Workflow.
+    var perms = state.dev.permissions || [];
+    var pmBox = el("div", { class: "panel pw-form" }, [el("h3", { text: "Permissions" }),
+      el("div", { class: "hint", text: "Who is approved for each permission, tracked by member number so it survives an email change on the next import. More permissions can be added later; website login is the first." })]);
+    perms.forEach(function (perm) {
+      var sec = el("div", { class: "permission-section" }, [el("h4", { text: perm.label })]);
+      var approvedByNumber = {};
+      perm.approved.forEach(function (r) { approvedByNumber[r.memberNumber] = r; });
+
+      function setApproved(m, approved, afterBtn) {
+        afterBtn.disabled = true;
+        devApi("permission_set", { permission: perm.key, memberNumber: m.memberNumber, approved: approved }).then(function (j) {
+          afterBtn.disabled = false;
+          if (j && j.ok) applyDev(j, true); else window.alert((j && j.error) || "Could not save that change.");
+        }).catch(function () { afterBtn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
+      }
+
+      if (!perm.approved.length) sec.appendChild(el("div", { class: "hint", text: "Nobody is approved yet." }));
+      else sec.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+        el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Approved", ""].map(function (h) { return el("th", { text: h }); }))]),
+        el("tbody", {}, perm.approved.map(function (r) {
+          var rmBtn = el("button", { class: "btn", type: "button" }, ["Remove"]);
+          rmBtn.addEventListener("click", function () {
+            if (!window.confirm("Remove " + r.name + " from " + perm.label + "? Any sign-in link it issued them stops working immediately.")) return;
+            setApproved(r, false, rmBtn);
+          });
+          return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt)].map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rmBtn])]));
+        }))
+      ]), "perm-" + perm.key + "-approved")]));
+
+      var search = el("input", { type: "search", placeholder: "Search the roster by name or member #…", "aria-label": "Search roster for " + perm.label, style: "width:100%;max-width:360px" });
+      var results = el("div", { class: "tablewrap" });
+      function renderResults() {
+        var q = search.value.trim().toLowerCase();
+        results.innerHTML = "";
+        if (!q) return;
+        var matches = (state.members || []).filter(function (m) {
+          return !approvedByNumber[m.memberNumber] && (
+            (L.fullName(m) || "").toLowerCase().indexOf(q) !== -1 || String(m.memberNumber || "").toLowerCase().indexOf(q) !== -1
+          );
+        }).slice(0, 15);
+        if (!matches.length) { results.appendChild(el("div", { class: "hint", text: "No match (or already approved)." })); return; }
+        results.appendChild(el("table", { class: "grid static" }, [
+          el("tbody", {}, matches.map(function (m) {
+            var addBtn = el("button", { class: "btn primary", type: "button" }, ["Approve"]);
+            addBtn.addEventListener("click", function () { setApproved(m, true, addBtn); });
+            return el("tr", {}, [el("td", { text: L.fullName(m) || "" }), el("td", { text: m.email || "" }), el("td", { text: String(m.memberNumber || "") }), el("td", {}, [addBtn])]);
+          }))
+        ]));
+      }
+      search.addEventListener("input", renderResults);
+      sec.appendChild(el("div", { class: "toolbar" }, [search]));
+      sec.appendChild(results);
+      pmBox.appendChild(sec);
+    });
+    view.appendChild(makeCollapsible(pmBox, "dev:permissions"));
 
     view.appendChild(makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system"));
     setTimeout(renderSystemCheck, 0);

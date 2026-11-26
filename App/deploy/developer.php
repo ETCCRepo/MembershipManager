@@ -27,6 +27,9 @@ function dev_status() {
     if (!$out['unlocked']) return $out;
     $out['syncLog'] = membership_sync_log_read(60);
     $out['accessLinks'] = membership_access_list();
+    $out['permissions'] = array_map(function ($key, $label) {
+        return ['key' => $key, 'label' => $label, 'approved' => membership_permission_list($key)];
+    }, array_keys(MEMBERSHIP_PERMISSIONS), array_values(MEMBERSHIP_PERMISSIONS));
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [
@@ -98,6 +101,17 @@ if ($action === 'change_site_password') {
     // Every other browser is signed out; keep this one signed in.
     $_SESSION['membership_auth_version'] = (int)($saved['siteVersion'] ?? 0);
     dev_out(200, array_merge(dev_status(), ['message' => 'Website login password changed. Everyone else has been signed out.']));
+}
+
+if ($action === 'permission_set') {
+    $key = (string)($body['permission'] ?? '');
+    $memberNumber = (string)($body['memberNumber'] ?? '');
+    $approve = !empty($body['approved']);
+    if (!isset(MEMBERSHIP_PERMISSIONS[$key])) dev_out(422, ['ok' => false, 'error' => 'Unknown permission.']);
+    if ($memberNumber === '') dev_out(422, ['ok' => false, 'error' => 'Missing member number.']);
+    $ok = $approve ? membership_permission_approve($key, $memberNumber) : membership_permission_revoke($key, $memberNumber);
+    if (!$ok) dev_out(500, ['ok' => false, 'error' => 'Could not save that change.']);
+    dev_out(200, array_merge(dev_status(), ['message' => $approve ? 'Approved for ' . MEMBERSHIP_PERMISSIONS[$key] . '.' : 'Removed from ' . MEMBERSHIP_PERMISSIONS[$key] . ' (any sign-in link it issued was also revoked).']));
 }
 
 if ($action === 'access_create') {

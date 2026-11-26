@@ -321,3 +321,7 @@ body.report-open .modal-backdrop.top { z-index: 430; }
   body.print-modal .modal-head .btn { display: none !important; }
   body.print-modal .modal-table { max-height: none !important; overflow: visible !important; }
 }
+
+.permission-section { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
+.permission-section:first-of-type { border-top: none; padding-top: 0; margin-top: 0; }
+.permission-section h4 { margin: 0 0 8px; }
