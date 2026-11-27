@@ -69,6 +69,9 @@ function reeder_optin_card($m, $h) {
         ($addr !== '' ? $h($addr) . '<br>' : '') . $h($m['email'] ?? '') . '</div>';
 }
 
+// OK button for the finished/notice pages: closes this tab when the browser allows it (the ETCC link opens a new tab),
+// otherwise goes to the login page.
+$okBtn = '<button type="button" class="btn" style="margin-top:14px" onclick="window.close();setTimeout(function(){location.href=&quot;index.php&quot;},300)">OK</button>';
 $html = '';
 $token = (string)($_GET['t'] ?? $_POST['t'] ?? '');
 
@@ -80,7 +83,7 @@ if ($token !== '') {
         $ok = true;
         foreach ($parsed[1] as $n) { if (!membership_reeder_set($n, $parsed[0] === 'in')) $ok = false; }
         $html = $ok
-            ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards.' : 'You are opted out of the Reeder Rewards.') . '</p>'
+            ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards.' : 'You are opted out of the Reeder Rewards.') . '</p>' . $okBtn
             : '<div class="errors"><p style="margin:0">Could not save that right now. Please try again in a moment.</p></div>';
     } else {
         // Who this applies to, from the membership table. Shown only here, after the emailed link has proven the
@@ -138,7 +141,7 @@ if ($token !== '') {
         }
     }
     if ($sent) {
-        $html = '<p class="success">If that email address is on the club roster, a confirmation link is on its way. Open it and press Confirm to finish.</p>';
+        $html = '<p class="success">If that email address is on the club roster, a confirmation link is on its way. Open it and press Confirm to finish.</p>' . $okBtn;
     } else {
         if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
         $html .= '<form method="post">' .
