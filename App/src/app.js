@@ -1753,7 +1753,7 @@
     var rwDay = el("input", { type: "number", min: "1", max: "28", step: "1", placeholder: "Off", "aria-label": "Day of the month to send to Reeder automatically (1-28, blank for off)", style: "width:90px" });
     rwDay.value = rw.settings.scheduleDay ? String(rw.settings.scheduleDay) : "";
     var rwSave = el("button", { class: "btn primary", type: "button" }, ["Save email settings"]);
-    rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value, scheduleDay: Number(rwDay.value) || 0 }, rwSave, "Reeder email settings saved."); });
+    rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value }, rwSave, "Reeder email settings saved."); });
     function rwPending(r) { return !!r.statusChangedAt && (!r.lastNotifiedAt || new Date(r.statusChangedAt) > new Date(r.lastNotifiedAt)); }
     var rwSend = el("button", { class: "btn", type: "button" }, ["Send email to Reeder"]);
     rwSend.addEventListener("click", function () {

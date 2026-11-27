@@ -1583,7 +1583,8 @@ function membership_reeder_history_list($limit = 60) {
 
 // Saves just the automatic-send day (0 = off) and re-arms the schedule: if the month was marked finished by a run that did
 // not actually email Reeder (older runs, or a day that has since changed), that mark is cleared so the email still goes out
-// on the new day this month. A month in which an email really went out is left alone, so saving never causes a second one.
+// on the new day this month. A day still ahead this month always runs on that date, even if an email already went out
+// this month; a day that has already passed is left alone once an email went out, so saving never causes a second one.
 // Returns '' or an error message.
 function membership_reeder_schedule_save($day) {
     $day = (int)$day;
@@ -1594,7 +1595,9 @@ function membership_reeder_schedule_save($day) {
         if (!is_array($d)) $d = [];
         $d['scheduleDay'] = $day;
         $last = $d['lastScheduledRun'] ?? null;
-        if (empty($last['emailed'])) { $d['lastScheduledMonth'] = ''; $d['lastScheduledRun'] = null; }
+        // A day still ahead this month always runs on that date, even if an email already went out this month.
+        $todayDay = (int)(new DateTime('now', new DateTimeZone('America/New_York')))->format('j');
+        if ($day > $todayDay || empty($last['emailed'])) { $d['lastScheduledMonth'] = ''; $d['lastScheduledRun'] = null; }
         return membership_write_json($file, $d) ? true : false;
     });
     return $ok ? '' : 'Could not save the schedule.';
