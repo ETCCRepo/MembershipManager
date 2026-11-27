@@ -71,7 +71,12 @@ function reeder_optin_card($m, $h) {
 
 // OK button for the finished/notice pages: closes this tab when the browser allows it (the ETCC link opens a new tab),
 // otherwise goes to the login page.
-$okBtn = '<button type="button" class="btn" style="margin-top:14px" onclick="window.close();setTimeout(function(){location.href=&quot;index.php&quot;},300)">OK</button>';
+// Where OK / Cancel go: the page the member came from (the ETCC site link), carried through the form as `ret`. Only
+// etccwebsite.com addresses are accepted, so this cannot be used as an open redirect; the default is the club site.
+$ret = (string)($_POST['ret'] ?? $_GET['ret'] ?? ($_SERVER['HTTP_REFERER'] ?? ''));
+if (!preg_match('#^https://([a-z0-9-]+\.)?etccwebsite\.com(/|$)#i', $ret)) $ret = 'https://www.etccwebsite.com/';
+$retJs = json_encode($ret, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$okBtn = '<button type="button" class="btn" style="margin-top:14px" onclick="window.close();setTimeout(function(){location.href=' . $retJs . '},300)">OK</button>';
 $html = '';
 $token = (string)($_GET['t'] ?? $_POST['t'] ?? '');
 
@@ -151,7 +156,8 @@ if ($token !== '') {
             '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards</label><br>' .
             '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards</label></div>' .
             '<button type="submit" class="btn">Save</button>' .
-            '<a href="index.php" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #e3e6ea;border-radius:8px;color:#1a1a1a;text-decoration:none;font-weight:600;font-size:15px">Cancel</a></form>';
+            '<input type="hidden" name="ret" value="' . $h($ret) . '">' .
+            '<a href="' . $h($ret) . '" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #e3e6ea;border-radius:8px;color:#1a1a1a;text-decoration:none;font-weight:600;font-size:15px">Cancel</a></form>';
     }
 }
 membership_reset_page($title, $sub, $html, [
