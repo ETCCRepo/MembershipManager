@@ -13,7 +13,7 @@ require __DIR__ . '/mailer.php';
 $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
 $title = 'Reeder Rewards';
-$sub = 'East Tennessee Corvette Club — Membership Manager';
+$sub = 'Reeder Chevrolet and the East Tennessee Corvette Club';
 $input = 'style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit"';
 
 function reeder_optin_key() {
@@ -104,7 +104,12 @@ if ($token !== '') {
             '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>' .
             '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards</label><br>' .
             '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards</label></div>' .
-            '<button type="submit" class="btn">Continue</button></form>';
+            '<button type="submit" class="btn">Save</button>' .
+            '<a href="index.php" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #e3e6ea;border-radius:8px;color:#1a1a1a;text-decoration:none;font-weight:600;font-size:15px">Cancel</a></form>';
     }
 }
-membership_reset_page($title, $sub, $html);
+membership_reset_page($title, $sub, $html, [
+    'back' => false,
+    'logoHtml' => '<div style="text-align:center;margin-bottom:14px"><img src="reeder-logo.jpg" alt="Reeder Chevrolet" style="max-width:100%;height:auto;max-height:70px"></div>',
+    'css' => ':root{--red:#c60204;--red-dark:#8f0103}.panel{border-top:5px solid #c60204}',
+]);

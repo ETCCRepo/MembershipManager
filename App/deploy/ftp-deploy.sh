@@ -99,6 +99,7 @@ upload "dev-reset-password.php"
 upload "mailer.php"
 upload "logout.php"
 upload "ETCClogoWhiteBackground.png" "$DIR/../assets/ETCClogoWhiteBackground.png"
+upload "reeder-logo.jpg"
 upload ".htaccess"
 
 echo "--- Final listing ---"

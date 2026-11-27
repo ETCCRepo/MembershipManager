@@ -772,7 +772,7 @@ function membership_reset_base_url($script) {
 }
 
 // The small standalone page shared by the four forgot/reset pages (same look as the CarShow app's).
-function membership_reset_page($heading, $sub, $bodyHtml) {
+function membership_reset_page($heading, $sub, $bodyHtml, $opts = []) {
     header('Content-Type: text/html; charset=utf-8');
     $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
     echo '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' .
@@ -784,9 +784,9 @@ function membership_reset_page($heading, $sub, $bodyHtml) {
         'input[type=password]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;font-size:14px;font-family:inherit}' .
         '.btn{background:var(--red);border:1px solid var(--red-dark);color:#fff;padding:11px 18px;border-radius:8px;font-size:15px;font-weight:700;cursor:pointer;width:100%}.btn:hover{background:var(--red-dark)}' .
         '.errors{background:#fff5f5;border-left:4px solid var(--red);border-radius:6px;padding:10px 14px;margin-bottom:14px;color:var(--red-dark);font-size:13px}' .
-        '.success{color:var(--good);font-weight:600;text-align:center}.back{display:block;text-align:center;margin-top:18px;color:var(--muted);font-size:13px}</style></head><body>' .
-        '<div class="wrap"><h1>' . $h($heading) . '</h1><div class="sub">' . $h($sub) . '</div><div class="panel">' . $bodyHtml . '</div>' .
-        '<a class="back" href="index.php">&larr; Back to login</a></div></body></html>';
+        ($opts['css'] ?? '') . '.success{color:var(--good);font-weight:600;text-align:center}.back{display:block;text-align:center;margin-top:18px;color:var(--muted);font-size:13px}</style></head><body>' .
+        '<div class="wrap">' . ($opts['logoHtml'] ?? '') . '<h1>' . $h($heading) . '</h1><div class="sub">' . $h($sub) . '</div><div class="panel">' . $bodyHtml . '</div>' .
+        (isset($opts['back']) && $opts['back'] === false ? '' : '<a class="back" href="index.php">&larr; Back to login</a>') . '</div></body></html>';
     exit;
 }
 
