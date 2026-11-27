@@ -1750,11 +1750,10 @@
     var rwSubject = el("input", { type: "text", value: rw.settings.subject || "", "aria-label": "Email subject", maxlength: "200", style: "width:100%" });
     var rwBody = el("textarea", { "aria-label": "Email body template", rows: "12", maxlength: "5000", style: "width:100%;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" });
     rwBody.value = rw.settings.body || "";
-    var rwDay = el("select", { "aria-label": "Day of the month to send to Reeder automatically" }, [el("option", { value: "0", text: "Off (send manually only)" })].concat(
-      Array.apply(null, Array(28)).map(function (_, i) { return el("option", { value: String(i + 1), text: "Day " + (i + 1) }); })));
-    rwDay.value = String(rw.settings.scheduleDay || 0);
+    var rwDay = el("input", { type: "number", min: "1", max: "28", step: "1", placeholder: "Off", "aria-label": "Day of the month to send to Reeder automatically (1-28, blank for off)", style: "width:90px" });
+    rwDay.value = rw.settings.scheduleDay ? String(rw.settings.scheduleDay) : "";
     var rwSave = el("button", { class: "btn primary", type: "button" }, ["Save email settings"]);
-    rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value, scheduleDay: Number(rwDay.value) }, rwSave, "Reeder email settings saved."); });
+    rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value, scheduleDay: Number(rwDay.value) || 0 }, rwSave, "Reeder email settings saved."); });
     function rwPending(r) { return !!r.statusChangedAt && (!r.lastNotifiedAt || new Date(r.statusChangedAt) > new Date(r.lastNotifiedAt)); }
     var rwSend = el("button", { class: "btn", type: "button" }, ["Send email to Reeder"]);
     rwSend.addEventListener("click", function () {
@@ -1771,7 +1770,7 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to", rwTo]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
-    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on", rwDay]));
+    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on day of the month (1-28, blank = off)", rwDay]));
     var lsr = rw.settings.lastScheduledRun;
     rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. For it to go out without anyone opening the site, add a daily Cron Job in the hosting control panel (hPanel > Advanced > Cron Jobs) with the command below; without it, it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
