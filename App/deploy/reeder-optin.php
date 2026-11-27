@@ -45,7 +45,21 @@ $linkMember = null;
 $linkKey = (string)($_REQUEST['k'] ?? '');
 $reqMember = trim((string)($_REQUEST['member'] ?? ''));
 if ($reqMember !== '' && (empty($REEDER_LINK_KEY) || hash_equals((string)$REEDER_LINK_KEY, $linkKey))) {
-    foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === $reqMember) { $linkMember = $m; break; } }
+    // ?member= is a member number or, from the ETCC page's script, the signed-in member's name. A name is matched against
+    // "First Last", "Last First" and the spouse's first name + last name; it is used only when exactly ONE roster row
+    // matches (two members with the same name fall back to the email form).
+    $norm = function ($t) { return trim(preg_replace('/\s+/', ' ', preg_replace('/[^a-z ]/', ' ', strtolower((string)$t)))); };
+    $want = $norm(preg_replace('/^\s*welcome[,:]?\s*/i', '', $reqMember));
+    $byName = [];
+    foreach (membership_roster() as $m) {
+        if ((string)($m['memberNumber'] ?? '') === $reqMember) { $linkMember = $m; $byName = []; break; }
+        if ($want === '') continue;
+        $f = $norm($m['firstName'] ?? ''); $l = $norm($m['lastName'] ?? ''); $sp = $norm($m['spouseFirstName'] ?? '');
+        $names = [$f . ' ' . $l, $l . ' ' . $f];
+        if ($sp !== '') { $names[] = $sp . ' ' . $l; $names[] = $l . ' ' . $sp; }
+        if (in_array($want, $names, true)) $byName[] = $m;
+    }
+    if (!$linkMember && count($byName) === 1) $linkMember = $byName[0];
 }
 function reeder_optin_card($m, $h) {
     $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
