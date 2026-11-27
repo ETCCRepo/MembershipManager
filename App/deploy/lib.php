@@ -1288,12 +1288,17 @@ function membership_reeder_pending($r) {
     return strtotime($r['statusChangedAt']) > strtotime($r['lastNotifiedAt']);
 }
 
-function membership_reeder_lists() {
+// $only = a member number: build just that member's entry, shown as opted out (used when an entry is deleted and Reeder
+// is told about it); pending status is ignored.
+function membership_reeder_lists($only = null) {
     $in = []; $out = [];
     $byNumber = [];
     foreach (membership_roster() as $m) { if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m; }
     foreach (membership_reeder_list() as $r) {
-        if (!membership_reeder_pending($r)) continue;
+        if ($only !== null) {
+            if ((string)$r['memberNumber'] !== (string)$only) continue;
+            if (empty($r['optedOutAt'])) $r['optedOutAt'] = gmdate('c');
+        } elseif (!membership_reeder_pending($r)) continue;
         $m = $byNumber[(string)$r['memberNumber']] ?? [];
         $line = '  - ' . $r['name'] . ' (#' . $r['memberNumber'] . ')';
         $line .= !empty($r['optedOutAt']) ? ' - opted out ' . membership_report_date($r['optedOutAt']) : ' - opted in ' . membership_report_date($r['addedAt']);
@@ -1309,8 +1314,8 @@ function membership_reeder_lists() {
     return [$in, $out];
 }
 
-function membership_reeder_digest($set) {
-    list($in, $out) = membership_reeder_lists();
+function membership_reeder_digest($set, $only = null) {
+    list($in, $out) = membership_reeder_lists($only);
     $inText = $in ? implode("\n", $in) : '  (none)';
     $outText = $out ? implode("\n", $out) : '  (none)';
     $body = (string)$set['body'];
@@ -1379,6 +1384,20 @@ function membership_reeder_send_pending() {
         return count($pending);
     } catch (Throwable $e) {
         return 'The email could not be sent.';
+    }
+}
+
+// Tells Reeder right now that one member has opted out (sent before their entry is deleted, so the entry is not lost
+// without Reeder knowing). Returns true or an error string.
+function membership_reeder_send_optout($memberNumber) {
+    try {
+        require_once __DIR__ . '/mailer.php';
+        $set = membership_reeder_settings();
+        if ($set['toEmail'] === '') return 'Enter the Reeder email address and save it first.';
+        list($subject, $text) = membership_reeder_digest($set, $memberNumber);
+        return membership_send_mail($set['toEmail'], $subject, $text) === true ? true : 'The email to Reeder could not be sent.';
+    } catch (Throwable $e) {
+        return 'The email to Reeder could not be sent.';
     }
 }
 

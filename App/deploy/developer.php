@@ -149,8 +149,15 @@ if ($action === 'reeder_member_set') {
 
 if ($action === 'reeder_member_delete') {
     $mn = trim((string)($body['memberNumber'] ?? ''));
+    $told = false;
+    if (!empty($body['notifyReeder'])) {
+        // Tell Reeder first; if that fails the entry is kept so nothing is lost silently.
+        $sent = membership_reeder_send_optout($mn);
+        if ($sent !== true) dev_out(422, ['ok' => false, 'error' => (string)$sent . ' The entry was not deleted.']);
+        $told = true;
+    }
     if ($mn === '' || !membership_reeder_delete($mn)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that entry.']);
-    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.']));
+    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.' . ($told ? ' Reeder was emailed that the member opted out.' : '')]));
 }
 
 if ($action === 'reeder_settings_save') {

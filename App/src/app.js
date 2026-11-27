@@ -1783,7 +1783,8 @@
         var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
         rwDel.addEventListener("click", function () {
           if (!window.confirm("Delete " + r.name + " from the Reeder Rewards? The entry, including the opt-in and opt-out dates, is removed from this list and the Reeder Rewards tab. This cannot be undone.")) return;
-          rwCall("reeder_member_delete", { memberNumber: r.memberNumber }, rwDel, "Deleted " + r.name + " from the program.");
+          var tell = !!rw.settings.toEmail && window.confirm("Also email Reeder (" + rw.settings.toEmail + ") now that " + r.name + " has opted out?\n\nOK = delete and notify Reeder\nCancel = delete without notifying Reeder");
+          rwCall("reeder_member_delete", { memberNumber: r.memberNumber, notifyReeder: tell }, rwDel, "");
         });
         var rm;
         if (r.optedOutAt) {
