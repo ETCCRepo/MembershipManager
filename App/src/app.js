@@ -1770,6 +1770,23 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on day of the month (1-28, blank = off)", rwDay]));
+    (function () {
+      var day = Number(rw.settings.scheduleDay) || 0, note;
+      function ord(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th")); }
+      if (!day) note = "Automatic monthly email: off.";
+      else if (!rw.settings.toEmail) note = "Automatic monthly email is set for the " + ord(day) + " of each month, but no Reeder email address is saved, so nothing will be sent.";
+      else {
+        var now = new Date(), ym = now.getFullYear() + "-" + ("0" + (now.getMonth() + 1)).slice(-2);
+        var sentThisMonth = rw.settings.lastScheduledMonth === ym, next;
+        if (!sentThisMonth && now.getDate() >= day) next = "the next time the cron job runs (it is due now)";
+        else {
+          var d = new Date(now.getFullYear(), now.getMonth() + (sentThisMonth || now.getDate() > day ? 1 : 0), day);
+          next = d.toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }) + " (the cron job's run that day)";
+        }
+        note = "Automatic monthly email: on the " + ord(day) + " of each month. Next send: " + next + ".";
+      }
+      rwBox.appendChild(el("div", { class: "hint", style: "font-weight:600" }, [note]));
+    })();
     var lsr = rw.settings.lastScheduledRun;
     rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. Without a cron job (steps below) it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
