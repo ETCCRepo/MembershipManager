@@ -170,6 +170,18 @@ if ($action === 'reeder_test') {
     dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the admin mailbox (not to Reeder).']));
 }
 
+if ($action === 'reeder_send') {
+    // Sends the summary email to the saved Reeder address and flags those members so they are not sent again.
+    $r = membership_reeder_send_pending();
+    if (!is_int($r)) dev_out(422, ['ok' => false, 'error' => (string)$r]);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Email sent to Reeder with ' . $r . ' member' . ($r === 1 ? '' : 's') . '. They will not be sent again unless their status changes or you press Notify Reeder.']));
+}
+
+if ($action === 'reeder_flag') {
+    if (!membership_reeder_flag((string)($body['memberNumber'] ?? ''))) dev_out(404, ['ok' => false, 'error' => 'That member is not in the program.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Member added to the next email to Reeder.']));
+}
+
 if ($action === 'email_log_get') {
     $e = membership_email_log_get((string)($body['id'] ?? ''));
     if (!$e) dev_out(404, ['ok' => false, 'error' => 'That log entry no longer exists.']);

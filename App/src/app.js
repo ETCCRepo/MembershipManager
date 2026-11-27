@@ -1752,6 +1752,15 @@
     rwBody.value = rw.settings.body || "";
     var rwSave = el("button", { class: "btn primary", type: "button" }, ["Save email settings"]);
     rwSave.addEventListener("click", function () { rwCall("reeder_settings_save", { toEmail: rwTo.value, subject: rwSubject.value, body: rwBody.value }, rwSave, "Reeder email settings saved."); });
+    function rwPending(r) { return !!r.statusChangedAt && (!r.lastNotifiedAt || new Date(r.statusChangedAt) > new Date(r.lastNotifiedAt)); }
+    var rwSend = el("button", { class: "btn", type: "button" }, ["Send email to Reeder"]);
+    rwSend.addEventListener("click", function () {
+      var n = rw.members.filter(rwPending).length;
+      if (!rw.settings.toEmail) { rwSay("errors", "Enter the Reeder email address and save it first."); return; }
+      if (!n) { rwSay("errors", "No status changes are waiting to be reported to Reeder."); return; }
+      if (!window.confirm("Send " + n + " member" + (n === 1 ? "" : "s") + " (opted in or out) to " + rw.settings.toEmail + "? They are then marked as reported and not sent again.")) return;
+      rwCall("reeder_send", {}, rwSend, "");
+    });
     var rwTest = el("button", { class: "btn", type: "button" }, ["Send test to me"]);
     rwTest.addEventListener("click", function () { rwCall("reeder_test", {}, rwTest, "Test email sent to the admin mailbox (not to Reeder). Save first if you just changed the template."); });
     var chips = Object.keys(rw.fields || {}).map(function (k) { return el("code", { text: "{{" + k + "}}", title: rw.fields[k], style: "margin-right:8px;white-space:nowrap" }); });
@@ -1760,7 +1769,7 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
     rwBox.appendChild(el("div", { class: "hint" }, ["Member details you can put in the subject or message (hover for the name): "].concat(chips)));
-    rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest]));
+    rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
     rwBox.appendChild(rwMsg);
 
     var rwIn = rw.members.filter(function (r) { return !r.optedOutAt; });
@@ -1787,8 +1796,11 @@
             rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, r.name + " opted out.");
           });
         }
+        var notifyBtn = el("button", { class: "btn", type: "button" }, [rwPending(r) ? "Queued" : "Notify Reeder"]);
+        if (rwPending(r)) { notifyBtn.disabled = true; notifyBtn.title = "Already waiting for the next email to Reeder"; }
+        else notifyBtn.addEventListener("click", function () { rwCall("reeder_flag", { memberNumber: r.memberNumber }, notifyBtn, r.name + " will be included in the next email to Reeder."); });
         return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.optedOutAt ? fmtDateTime(r.optedOutAt) : "", r.optedOutAt ? "Opted out" : "Opted in", r.statusChangedAt ? fmtDateTime(r.statusChangedAt) : "", r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
-          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm, " ", rwDel])]));
+          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", { class: "actions-cell" }, [notifyBtn, " ", rm, " ", rwDel])]));
       }))
     ]), "reeder-members")]));
     var rwSearch = el("input", { type: "search", placeholder: "Add a member: search by name or member #…", "aria-label": "Search roster to add to the Reeder Rewards", style: "width:100%;max-width:360px" });

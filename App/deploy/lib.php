@@ -1340,31 +1340,51 @@ function membership_reeder_send($member, $to) {
     }
 }
 
-// Called right after a member signs in through their own access link / cookie. Does nothing unless an address is
-// set and the member is enrolled; throttled to one email per member per MEMBERSHIP_REEDER_MIN_GAP.
+// Sign-ins no longer email Reeder one member at a time: Reeder now gets the summary email (membership_reeder_send_pending)
+// that the Admin "Send email to Reeder" button sends. Kept as a no-op because index.php still calls it after a sign-in.
 function membership_reeder_notify($memberNumber) {
+    return;
+}
+
+// Sends the summary email to the saved Reeder address and flags every member in it as reported (lastNotifiedAt), so they
+// are not sent again. Returns the number of members reported, or an error string. Sends nothing when no change is waiting.
+function membership_reeder_send_pending() {
     try {
-        $memberNumber = trim((string)$memberNumber);
-        if ($memberNumber === '' || !membership_reeder_is_enrolled($memberNumber)) return;
+        require_once __DIR__ . '/mailer.php';
         $set = membership_reeder_settings();
-        if ($set['toEmail'] === '') return;
-        $member = null;
-        foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === $memberNumber) { $member = $m; break; } }
-        if (!$member) return;
+        if ($set['toEmail'] === '') return 'Enter the Reeder email address and save it first.';
+        $pending = [];
+        foreach (membership_reeder_list() as $r) { if (membership_reeder_pending($r)) $pending[] = (string)$r['memberNumber']; }
+        if (!$pending) return 'No status changes are waiting to be reported to Reeder.';
+        list($subject, $text) = membership_reeder_digest($set);
+        $sent = membership_send_mail($set['toEmail'], $subject, $text);
+        if ($sent !== true) return 'The email could not be sent.';
         $file = membership_reeder_members_file();
-        $send = membership_with_lock($file, function () use ($file, $memberNumber) {
+        membership_with_lock($file, function () use ($file, $pending) {
             $rows = membership_reeder_rows();
-            foreach ($rows as &$r) {
-                if ((string)$r['memberNumber'] !== $memberNumber) continue;
-                $last = isset($r['lastNotifiedAt']) ? strtotime($r['lastNotifiedAt']) : 0;
-                if ($last && time() - $last < MEMBERSHIP_REEDER_MIN_GAP) return false;
-                $r['lastNotifiedAt'] = gmdate('c');
-                return membership_write_json($file, $rows) ? true : false;
-            }
-            return false;
+            foreach ($rows as &$r) { if (in_array((string)$r['memberNumber'], $pending, true)) $r['lastNotifiedAt'] = gmdate('c'); }
+            unset($r);
+            return membership_write_json($file, $rows) ? true : false;
         });
-        if ($send) membership_reeder_send($member, $set['toEmail']);
-    } catch (Throwable $e) { /* never block a sign-in */ }
+        return count($pending);
+    } catch (Throwable $e) {
+        return 'The email could not be sent.';
+    }
+}
+
+// Queues a member for the next email to Reeder by stamping their status as changed now.
+function membership_reeder_flag($memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    $file = membership_reeder_members_file();
+    return membership_with_lock($file, function () use ($file, $memberNumber) {
+        $rows = membership_reeder_rows();
+        $found = false;
+        foreach ($rows as &$r) {
+            if ((string)$r['memberNumber'] === $memberNumber) { $r['statusChangedAt'] = gmdate('c'); $found = true; }
+        }
+        unset($r);
+        return $found ? (membership_write_json($file, $rows) ? true : false) : false;
+    });
 }
 
 
