@@ -1771,7 +1771,7 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on day of the month (1-28, blank = off)", rwDay]));
     var lsr = rw.settings.lastScheduledRun;
-    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. For it to go out without anyone opening the site, add a daily Cron Job in the hosting control panel (hPanel > Advanced > Cron Jobs) with the command below; without it, it goes out the first time anyone opens the site on or after that day." +
+    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. Without a cron job (steps below) it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
     if (rw.cronCommand) {
       var cronIn = el("input", { type: "text", readonly: "readonly", value: rw.cronCommand, "aria-label": "Cron command", style: "width:100%;max-width:640px;font-family:monospace;font-size:13px" });
@@ -1783,6 +1783,15 @@
         else { document.execCommand("copy"); done(); }
       });
       rwBox.appendChild(el("label", { class: "ctl stack" }, ["Cron command (run once a day)", el("div", { style: "display:flex;gap:8px;align-items:center" }, [cronIn, cronCopy])]));
+      var cronSteps = ["Enter the day of the month above and press Save email settings.",
+        "Press Copy next to the cron command.",
+        "Sign in to Hostinger hPanel, open Websites, then Manage for etccapps.com.",
+        "Go to Advanced, then Cron Jobs.",
+        "Add a new cron job: paste the command into the command box (choose the Custom type if asked), and set how often it runs to once a day (any time, for example early morning).",
+        "Save it. The job now runs every day but only sends on or after the chosen day, once per month.",
+        "On the chosen day, come back here: the Last automatic run line shows when it ran and how many members were reported."];
+      rwBox.appendChild(el("div", { class: "hint" }, [el("b", { text: "Setting up the cron job" }), el("ol", { style: "margin:6px 0 0 18px;padding:0" }, cronSteps.map(function (t) { return el("li", { text: t }); })),
+        "The wording in hPanel may differ slightly from the steps above."]));
     }
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
     if ((rw.queuedRemovals || []).length) rwBox.appendChild(el("div", { class: "hint", text: "Deleted from the program, waiting to be reported to Reeder in the next email: " + rw.queuedRemovals.join(", ") + "." }));
