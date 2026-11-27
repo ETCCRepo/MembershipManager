@@ -11,6 +11,11 @@ header('Pragma: no-cache');
 // $PASSWORD_HASH comes from secrets.php (gitignored — see secrets.example.php).
 require __DIR__ . '/secrets.php';
 require __DIR__ . '/lib.php';
+// The monthly Reeder email (Admin -> Reeder Rewards) runs here when due, after the page has gone out to the visitor.
+register_shutdown_function(function () {
+    if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request();
+    membership_reeder_run_schedule();
+});
 membership_session_start();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login') {

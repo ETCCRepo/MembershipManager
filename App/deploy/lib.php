@@ -1176,6 +1176,11 @@ function membership_reeder_settings() {
     if (!is_array($d)) $d = [];
     return [
         'toEmail' => (string)($d['toEmail'] ?? ''),
+        // Automatic monthly send: day of the month (1-28), 0 = off. lastScheduledMonth is 'YYYY-MM' of the last run that was
+        // completed; lastScheduledRun describes the latest attempt for the Admin screen.
+        'scheduleDay' => (int)($d['scheduleDay'] ?? 0),
+        'lastScheduledMonth' => (string)($d['lastScheduledMonth'] ?? ''),
+        'lastScheduledRun' => is_array($d['lastScheduledRun'] ?? null) ? $d['lastScheduledRun'] : null,
         'subject' => (string)($d['subject'] ?? 'Reeder Rewards: {{fullName}} signed in'),
         'body' => (string)($d['body'] ?? "A Reeder Rewards member signed in to the ETCC Membership Manager.\n\n" .
             "Name: {{fullName}}\nMember #: {{memberNumber}}\nEmail: {{email}}\nPhone: {{phone}}\n" .
@@ -1184,15 +1189,22 @@ function membership_reeder_settings() {
     ];
 }
 
-// Returns '' on success or an error message.
-function membership_reeder_settings_save($toEmail, $subject, $body) {
+// Returns '' on success or an error message. $scheduleDay = null keeps the saved day.
+function membership_reeder_settings_save($toEmail, $subject, $body, $scheduleDay = null) {
     $toEmail = trim((string)$toEmail); $subject = trim((string)$subject); $body = (string)$body;
     if ($toEmail !== '' && !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) return 'That is not a valid email address.';
     if ($subject === '' || strlen($subject) > 200) return 'Give the email a subject (up to 200 characters).';
     if (trim($body) === '' || strlen($body) > 5000) return 'The email body cannot be empty or longer than 5000 characters.';
+    if ($scheduleDay !== null) {
+        $scheduleDay = (int)$scheduleDay;
+        if ($scheduleDay < 0 || $scheduleDay > 28) return 'Choose a day from 1 to 28, or none.';
+    }
     $file = membership_reeder_settings_file();
-    $ok = membership_with_lock($file, function () use ($file, $toEmail, $subject, $body) {
-        return membership_write_json($file, ['toEmail' => $toEmail, 'subject' => $subject, 'body' => $body, 'updatedAt' => gmdate('c')]) ? true : false;
+    $ok = membership_with_lock($file, function () use ($file, $toEmail, $subject, $body, $scheduleDay) {
+        $old = membership_reeder_settings();
+        return membership_write_json($file, ['toEmail' => $toEmail, 'subject' => $subject, 'body' => $body, 'updatedAt' => gmdate('c'),
+            'scheduleDay' => $scheduleDay === null ? $old['scheduleDay'] : $scheduleDay,
+            'lastScheduledMonth' => $old['lastScheduledMonth'], 'lastScheduledRun' => $old['lastScheduledRun']]) ? true : false;
     });
     return $ok ? '' : 'Could not save the settings.';
 }
@@ -1540,4 +1552,40 @@ function membership_email_log_delete($id) {
         if (count($kept) === count($rows)) return false;
         return membership_write_json($file, $kept) ? true : false;
     });
+}
+
+// Automatic monthly email to Reeder. Called after every index.php request (after the page has been sent, so no visitor
+// waits for it). It is due once the chosen day of the month (club time, America/New_York) has arrived and nothing has
+// been sent yet this month, so a day with no visitors is simply caught up on the next visit. A month is only marked done
+// when the send worked or nothing was waiting; a failed send is retried at most once an hour.
+function membership_reeder_run_schedule() {
+    try {
+        $set = membership_reeder_settings();
+        if ($set['scheduleDay'] < 1 || $set['toEmail'] === '') return;
+        $now = new DateTime('now', new DateTimeZone('America/New_York'));
+        $month = $now->format('Y-m');
+        if ((int)$now->format('j') < $set['scheduleDay'] || $set['lastScheduledMonth'] === $month) return;
+        $last = $set['lastScheduledRun'];
+        if ($last && !empty($last['error']) && !empty($last['at']) && time() - strtotime($last['at']) < 3600) return;
+        $file = membership_reeder_settings_file();
+        // Claim the attempt under the lock so two visitors cannot both send.
+        $claimed = membership_with_lock($file, function () use ($file, $month) {
+            $cur = membership_reeder_settings();
+            if ($cur['lastScheduledMonth'] === $month) return false;
+            $last = $cur['lastScheduledRun'];
+            if ($last && !empty($last['error']) && !empty($last['at']) && time() - strtotime($last['at']) < 3600) return false;
+            $d = membership_read_json($file, []);
+            $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => 0, 'error' => 'running'];
+            return membership_write_json($file, $d) ? true : false;
+        });
+        if (!$claimed) return;
+        $r = membership_reeder_send_pending();
+        $done = is_int($r) || $r === 'No status changes are waiting to be reported to Reeder.';
+        membership_with_lock($file, function () use ($file, $r, $done, $month) {
+            $d = membership_read_json($file, []);
+            $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => is_int($r) ? $r : 0, 'error' => $done ? '' : (string)$r];
+            if ($done) $d['lastScheduledMonth'] = $month;
+            return membership_write_json($file, $d) ? true : false;
+        });
+    } catch (Throwable $e) { /* a scheduled send must never break a page */ }
 }
