@@ -1,0 +1,110 @@
+<?php
+// Public self-service page: a member opts in to / out of the Reeder Chevrolet Rewards Program.
+// Step 1 (form): the member enters their email and picks Opt in or Opt out. Step 2: a confirmation link is emailed to
+// that roster address only (so nobody can change someone else's status); the link is a signed, expiring token with
+// no stored state. Step 3: opening the link shows a button; pressing it applies the change (a button, not the bare
+// link, so mail scanners that pre-open links cannot opt anyone out). Opt-in adds a row to the program table; opt-out
+// keeps the row and marks it opted out. Couples sharing one email are all changed together.
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+@include __DIR__ . '/secrets.php';
+require __DIR__ . '/lib.php';
+require __DIR__ . '/mailer.php';
+
+$h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+$ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+$title = 'Reeder Rewards Program';
+$sub = 'East Tennessee Corvette Club — Membership Manager';
+$input = 'style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit"';
+
+function reeder_optin_key() {
+    $file = membership_data_dir() . '/reeder-optin-key.json';
+    $d = membership_read_json($file, []);
+    if (!empty($d['key']) && is_string($d['key'])) return $d['key'];
+    $key = bin2hex(random_bytes(32));
+    membership_write_json($file, ['key' => $key]);
+    return $key;
+}
+function reeder_optin_token($action, array $numbers) {
+    $payload = $action . '|' . implode(',', $numbers) . '|' . (time() + 86400);
+    $p = rtrim(strtr(base64_encode($payload), '+/', '-_'), '=');
+    return $p . '.' . hash_hmac('sha256', $p, reeder_optin_key());
+}
+// Returns [action, [numbers]] or null when the token is forged, malformed or expired.
+function reeder_optin_parse($token) {
+    $parts = explode('.', (string)$token);
+    if (count($parts) !== 2 || !hash_equals(hash_hmac('sha256', $parts[0], reeder_optin_key()), $parts[1])) return null;
+    $f = explode('|', (string)base64_decode(strtr($parts[0], '-_', '+/')));
+    if (count($f) !== 3 || (int)$f[2] < time() || !in_array($f[0], ['in', 'out'], true)) return null;
+    return [$f[0], array_values(array_filter(explode(',', $f[1]), 'strlen'))];
+}
+
+$html = '';
+$token = (string)($_GET['t'] ?? $_POST['t'] ?? '');
+
+if ($token !== '') {
+    $parsed = reeder_optin_parse($token);
+    if (!$parsed) {
+        $html = '<div class="errors"><p style="margin:0">This link is invalid or has expired.</p></div><p style="text-align:center"><a href="reeder-optin.php">Start again</a></p>';
+    } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $ok = true;
+        foreach ($parsed[1] as $n) { if (!membership_reeder_set($n, $parsed[0] === 'in')) $ok = false; }
+        $html = $ok
+            ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards Program.' : 'You are opted out of the Reeder Rewards Program.') . '</p>'
+            : '<div class="errors"><p style="margin:0">Could not save that right now. Please try again in a moment.</p></div>';
+    } else {
+        $html = '<form method="post"><input type="hidden" name="t" value="' . $h($token) . '">' .
+            '<p style="text-align:center">Confirm that you want to <b>' . ($parsed[0] === 'in' ? 'opt in to' : 'opt out of') . '</b> the Reeder Rewards Program.</p>' .
+            '<button type="submit" class="btn">Confirm</button></form>';
+    }
+} else {
+    $errors = [];
+    $sent = false;
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $wait = membership_login_lockout_remaining('optin:' . $ip);
+        $email = trim((string)($_POST['email'] ?? ''));
+        $action = (string)($_POST['action'] ?? '');
+        if ($wait > 0) {
+            $errors[] = 'Too many attempts from this connection. Try again in ' . (int)ceil($wait / 60) . ' minute(s).';
+        } elseif (!in_array($action, ['in', 'out'], true)) {
+            $errors[] = 'Choose Opt in or Opt out.';
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'Enter a valid email address.';
+        } else {
+            $members = membership_members_by_email($email);
+            membership_login_record('optin:' . $ip, count($members) > 0);
+            if ($members) {
+                $numbers = [];
+                foreach ($members as $m) { if (!empty($m['memberNumber'])) $numbers[] = (string)$m['memberNumber']; }
+                $resendWait = membership_access_request_wait($email, 'reeder-' . $action);
+                if ($resendWait > 0) {
+                    $errors[] = 'A confirmation was already emailed a moment ago. Check that inbox (and spam folder), or try again in ' . (int)ceil($resendWait / 60) . ' minute(s).';
+                } else {
+                    $url = membership_reset_base_url('reeder-optin.php') . '?t=' . reeder_optin_token($action, $numbers);
+                    $what = $action === 'in' ? 'opt in to' : 'opt out of';
+                    $body = "Someone asked to $what the Reeder Rewards Program for this email address on the ETCC Membership Manager.\n\n" .
+                        "To confirm, open this link and press Confirm (it works for 24 hours):\n" . $url . "\n\n" .
+                        "If you did not ask for this, ignore this email. Nothing changes unless the link is confirmed.";
+                    if (membership_send_mail($email, 'ETCC - confirm your Reeder Rewards ' . ($action === 'in' ? 'opt-in' : 'opt-out'), $body) === true) {
+                        membership_access_request_record($email, 'reeder-' . $action);
+                        $sent = true;
+                    } else {
+                        $errors[] = 'Could not send the email right now. Please try again in a moment.';
+                    }
+                }
+            } else {
+                $sent = true; // same answer as a real member, so the page does not reveal who is on the roster
+            }
+        }
+    }
+    if ($sent) {
+        $html = '<p class="success">If that email address is on the club roster, a confirmation link is on its way. Open it and press Confirm to finish.</p>';
+    } else {
+        if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
+        $html .= '<form method="post">' .
+            '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>' .
+            '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards Program</label><br>' .
+            '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards Program</label></div>' .
+            '<button type="submit" class="btn">Continue</button></form>';
+    }
+}
+membership_reset_page($title, $sub, $html);
