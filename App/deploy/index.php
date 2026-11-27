@@ -101,7 +101,7 @@ $bootScript = "\n<script>\n(function(){\n  function boot(){\n" .
     membership_safe_inline_json($data['importedAt'] ?? null) . ");\n" .
     "    window.__membership.ingestImportLog(" . membership_safe_inline_json($importLog) . ");\n" .
     "    window.__membership.ingestSnapshots(" . membership_safe_inline_json(array_map(function ($sn) { unset($sn['keys']); return $sn; }, membership_snapshots())) . ");\n" .
-    "    window.__membership.ingestReeder(" . membership_safe_inline_json(array_map(function ($r) { return ['memberNumber' => $r['memberNumber'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'optedOutAt' => $r['optedOutAt'] ?? null]; }, membership_reeder_rows())) . ");\n" .
+    "    window.__membership.ingestReeder(" . membership_safe_inline_json(array_map(function ($r) { return ['memberNumber' => $r['memberNumber'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'optedOutAt' => $r['optedOutAt'] ?? null, 'statusChangedAt' => $r['statusChangedAt'] ?? max($r['addedAt'] ?? '', $r['optedOutAt'] ?? '')]; }, membership_reeder_rows())) . ");\n" .
     "    window.__membership.ingestAccessReport(" . membership_safe_inline_json(membership_access_report()) . ");
 " .
     "    window.__membership.ingestSync(" . membership_safe_inline_json(membership_sync_public()) . ");\n" .

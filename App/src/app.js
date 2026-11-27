@@ -881,9 +881,9 @@
     var rows = state.reeder.map(function (r) { return { m: byNumber[String(r.memberNumber)], r: r}; })
       .filter(function (x) { return x.m; })
       .sort(function (a, b) { return String(b.r.addedAt || "").localeCompare(String(a.r.addedAt || "")); });
-    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-In", "Opt-Out", "Status"];
+    var header = ["Member #", "Last Name", "First Name", "Email", "Phone", "Opt-In", "Opt-Out", "Status", "Status Changed"];
     function cells(x) {
-      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : "", x.r.optedOutAt ? fmtDateTime(x.r.optedOutAt) : "", x.r.optedOutAt ? "Opted out" : "Opted in"];
+      return [String(x.m.memberNumber || ""), x.m.lastName || "", x.m.firstName || "", x.m.email || "", x.m.phone || "", x.r.addedAt ? fmtDateTime(x.r.addedAt) : "", x.r.optedOutAt ? fmtDateTime(x.r.optedOutAt) : "", x.r.optedOutAt ? "Opted out" : "Opted in", x.r.statusChangedAt ? fmtDateTime(x.r.statusChangedAt) : ""];
     }
     var toolbar = el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.filter(function (x) { return !x.r.optedOutAt; }).length + " in the program, " + rows.filter(function (x) { return x.r.optedOutAt; }).length + " opted out" }), el("span", { class: "spacer" })]
       .concat(reportButtons("reeder", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); })));
@@ -1273,7 +1273,7 @@
       if (j.permissions) state.dev.permissions = j.permissions;
       if (j.accessReport) state.dev.accessReport = j.accessReport;
       if (j.emailLog) state.dev.emailLog = j.emailLog;
-      if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null }; }); }
+      if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null, statusChangedAt: r.statusChangedAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
     } else {
@@ -1769,7 +1769,7 @@
     rw.members.forEach(function (r) { if (!r.optedOutAt) rwEnrolled[r.memberNumber] = r; });
     if (!rw.members.length) rwBox.appendChild(el("div", { class: "hint", text: "Nobody has opted in yet." }));
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opt-In", "Opt-Out", "Status", "Notified Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opt-In", "Opt-Out", "Status", "Status Changed", "Notified Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rw.members.map(function (r) {
         var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
         rwDel.addEventListener("click", function () {
@@ -1787,7 +1787,7 @@
             rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, r.name + " opted out.");
           });
         }
-        return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.optedOutAt ? fmtDateTime(r.optedOutAt) : "", r.optedOutAt ? "Opted out" : "Opted in", r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
+        return el("tr", {}, [r.name, r.email, r.memberNumber, fmtDateTime(r.addedAt), r.optedOutAt ? fmtDateTime(r.optedOutAt) : "", r.optedOutAt ? "Opted out" : "Opted in", r.statusChangedAt ? fmtDateTime(r.statusChangedAt) : "", r.lastNotifiedAt ? fmtDateTime(r.lastNotifiedAt) : "never"]
           .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm, " ", rwDel])]));
       }))
     ]), "reeder-members")]));

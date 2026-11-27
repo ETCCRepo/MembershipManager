@@ -1212,7 +1212,9 @@ function membership_reeder_list() {
         if (!$m) continue;
         $out[] = ['memberNumber' => $r['memberNumber'], 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')),
             'email' => $m['email'] ?? '', 'addedAt' => $r['addedAt'] ?? null, 'lastNotifiedAt' => $r['lastNotifiedAt'] ?? null,
-            'optedOutAt' => $r['optedOutAt'] ?? null];
+            'optedOutAt' => $r['optedOutAt'] ?? null,
+            // When the status last changed (opt-in, opt-out or opt back in). Older rows fall back to their latest date.
+            'statusChangedAt' => $r['statusChangedAt'] ?? max($r['addedAt'] ?? '', $r['optedOutAt'] ?? '')];
     }
     return $out;
 }
@@ -1229,15 +1231,17 @@ function membership_reeder_set($memberNumber, $enrolled) {
         foreach ($rows as $i => $r) { if ((string)$r['memberNumber'] === $memberNumber) $idx = $i; }
         if ($enrolled) {
             if ($idx === null) {
-                $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c')];
+                $rows[] = ['memberNumber' => $memberNumber, 'addedAt' => gmdate('c'), 'statusChangedAt' => gmdate('c')];
             } else {
                 if (empty($rows[$idx]['optedOutAt'])) return true; // already in
                 unset($rows[$idx]['optedOutAt']);
                 $rows[$idx]['addedAt'] = gmdate('c');
+                $rows[$idx]['statusChangedAt'] = gmdate('c');
             }
         } else {
             if ($idx === null || !empty($rows[$idx]['optedOutAt'])) return true; // nothing to do
             $rows[$idx]['optedOutAt'] = gmdate('c');
+            $rows[$idx]['statusChangedAt'] = gmdate('c');
         }
         return membership_write_json($file, $rows) ? true : false;
     });
@@ -1277,9 +1281,17 @@ function membership_reeder_render($template, $member, $signedInAt) {
 // The opted-in / opted-out lists for the Reeder email (the summary form of the message). In the template, put
 // {{optedInMembers}} and {{optedOutMembers}} where each list should go; a template without them gets each list inserted
 // right after its "opted-in" / "opted-out" line (appended at the end if there is no such line).
+// A member belongs in the email when their status changed after Reeder was last told (or Reeder was never told).
+function membership_reeder_pending($r) {
+    if (empty($r['statusChangedAt'])) return false;
+    if (empty($r['lastNotifiedAt'])) return true;
+    return strtotime($r['statusChangedAt']) > strtotime($r['lastNotifiedAt']);
+}
+
 function membership_reeder_lists() {
     $in = []; $out = [];
     foreach (membership_reeder_list() as $r) {
+        if (!membership_reeder_pending($r)) continue;
         $line = '  - ' . $r['name'] . ' (#' . $r['memberNumber'] . ')';
         if (!empty($r['optedOutAt'])) $out[] = $line . ' - opted out ' . membership_report_date($r['optedOutAt']);
         else $in[] = $line . ' - opted in ' . membership_report_date($r['addedAt']);
