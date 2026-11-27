@@ -1765,7 +1765,6 @@
     });
     var rwTest = el("button", { class: "btn", type: "button" }, ["Send test to me"]);
     rwTest.addEventListener("click", function () { rwCall("reeder_test", {}, rwTest, "Test email sent to the admin mailbox (not to Reeder). Save first if you just changed the template."); });
-    var chips = Object.keys(rw.fields || {}).map(function (k) { return el("code", { text: "{{" + k + "}}", title: rw.fields[k], style: "margin-right:8px;white-space:nowrap" }); });
     rwBox.appendChild(el("h4", { text: "Email to Reeder Chevrolet" }));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to", rwTo]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
@@ -1774,8 +1773,17 @@
     var lsr = rw.settings.lastScheduledRun;
     rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. For it to go out without anyone opening the site, add a daily Cron Job in the hosting control panel (hPanel > Advanced > Cron Jobs) with the command below; without it, it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
-    if (rw.cronCommand) rwBox.appendChild(el("div", { class: "hint" }, ["Cron command (run once a day): ", el("code", { text: rw.cronCommand, style: "user-select:all" })]));
-    rwBox.appendChild(el("div", { class: "hint" }, ["Member details you can put in the subject or message (hover for the name): "].concat(chips)));
+    if (rw.cronCommand) {
+      var cronIn = el("input", { type: "text", readonly: "readonly", value: rw.cronCommand, "aria-label": "Cron command", style: "width:100%;max-width:640px;font-family:monospace;font-size:13px" });
+      var cronCopy = el("button", { class: "btn", type: "button" }, ["Copy"]);
+      cronCopy.addEventListener("click", function () {
+        function done() { cronCopy.textContent = "Copied"; setTimeout(function () { cronCopy.textContent = "Copy"; }, 1500); }
+        cronIn.select();
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(rw.cronCommand).then(done, function () { document.execCommand("copy"); done(); });
+        else { document.execCommand("copy"); done(); }
+      });
+      rwBox.appendChild(el("label", { class: "ctl stack" }, ["Cron command (run once a day)", el("div", { style: "display:flex;gap:8px;align-items:center" }, [cronIn, cronCopy])]));
+    }
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
     if ((rw.queuedRemovals || []).length) rwBox.appendChild(el("div", { class: "hint", text: "Deleted from the program, waiting to be reported to Reeder in the next email: " + rw.queuedRemovals.join(", ") + "." }));
     rwBox.appendChild(rwMsg);
