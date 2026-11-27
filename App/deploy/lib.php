@@ -1371,6 +1371,7 @@ function membership_reeder_digest($set) {
     }
     if (!$doneIn) { $res[] = ''; $res[] = 'Opted in:'; $res[] = $inText; }
     if (!$doneOut) { $res[] = ''; $res[] = 'Opted out:'; $res[] = $outText; }
+    if (!$in && !$out) { $res[] = ''; $res[] = 'There were no opt-in or opt-out changes since the last update.'; }
     $names = [];
     foreach (membership_reeder_list() as $r) $names[] = $r['name'];
     $when = date('n/j/Y g:i A T');
@@ -1402,7 +1403,8 @@ function membership_reeder_notify($memberNumber) {
 
 // Sends the summary email to the saved Reeder address and flags every member in it as reported (lastNotifiedAt), so they
 // are not sent again. Returns the number of members reported, or an error string. Sends nothing when no change is waiting.
-function membership_reeder_send_pending() {
+// $allowEmpty = true (the monthly job): send even when nothing changed, so Reeder is told there were no changes.
+function membership_reeder_send_pending($allowEmpty = false) {
     try {
         require_once __DIR__ . '/mailer.php';
         $set = membership_reeder_settings();
@@ -1410,7 +1412,7 @@ function membership_reeder_send_pending() {
         $pending = [];
         foreach (membership_reeder_list() as $r) { if (membership_reeder_pending($r)) $pending[] = (string)$r['memberNumber']; }
         $removed = membership_reeder_removed_rows();
-        if (!$pending && !$removed) return 'No status changes are waiting to be reported to Reeder.';
+        if (!$pending && !$removed && !$allowEmpty) return 'No status changes are waiting to be reported to Reeder.';
         list($subject, $text) = membership_reeder_digest($set);
         $sent = membership_send_mail($set['toEmail'], $subject, $text);
         if ($sent !== true) return 'The email could not be sent.';
@@ -1612,7 +1614,7 @@ function membership_reeder_run_schedule($source = 'visit') {
                 });
                 if (!$claimed) $res = ['already_done', 0, 'Another run just handled it'];
                 else {
-                    $r = membership_reeder_send_pending();
+                    $r = membership_reeder_send_pending(true);
                     $nothing = $r === 'No status changes are waiting to be reported to Reeder.';
                     $done = is_int($r) || $nothing;
                     membership_with_lock($file, function () use ($file, $r, $done, $month) {
@@ -1621,7 +1623,7 @@ function membership_reeder_run_schedule($source = 'visit') {
                         if ($done) $d['lastScheduledMonth'] = $month;
                         return membership_write_json($file, $d) ? true : false;
                     });
-                    $res = is_int($r) ? ['sent', $r, 'Email sent to Reeder']
+                    $res = is_int($r) ? ['sent', $r, $r === 0 ? 'Email sent to Reeder: no changes this month' : 'Email sent to Reeder']
                         : ($nothing ? ['nothing', 0, 'Nothing to report, no email sent'] : ['failed', 0, (string)$r]);
                 }
             }
