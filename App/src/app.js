@@ -1769,7 +1769,9 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to", rwTo]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", rwSubject]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
-    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on day of the month (1-28, blank = off)", rwDay]));
+    var rwSched = el("button", { class: "btn primary", type: "button" }, ["Save schedule"]);
+    rwSched.addEventListener("click", function () { rwCall("reeder_schedule_save", { scheduleDay: Number(rwDay.value) || 0 }, rwSched, "Schedule saved."); });
+    rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on day of the month (1-28, blank = off)", el("div", { style: "display:flex;gap:8px;align-items:center" }, [rwDay, rwSched])]));
     (function () {
       var day = Number(rw.settings.scheduleDay) || 0, note;
       function ord(n) { var v = n % 100; return n + (v >= 11 && v <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[n % 10] || "th")); }
@@ -1788,7 +1790,7 @@
       rwBox.appendChild(el("div", { class: "hint", style: "font-weight:600" }, [note]));
     })();
     var lsr = rw.settings.lastScheduledRun;
-    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. Without a cron job (steps below) it goes out the first time anyone opens the site on or after that day." +
+    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Press Save schedule to apply. Without a cron job (steps below) it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
     if (rw.cronCommand) {
       var cronIn = el("input", { type: "text", readonly: "readonly", value: rw.cronCommand, "aria-label": "Cron command", style: "width:100%;max-width:640px;font-family:monospace;font-size:13px" });
@@ -1800,7 +1802,7 @@
         else { document.execCommand("copy"); done(); }
       });
       rwBox.appendChild(el("label", { class: "ctl stack" }, ["Cron command (run once a day)", el("div", { style: "display:flex;gap:8px;align-items:center" }, [cronIn, cronCopy])]));
-      var cronSteps = ["Enter the day of the month above and press Save email settings.",
+      var cronSteps = ["Enter the day of the month above and press Save schedule.",
         "Press Copy next to the cron command.",
         "Sign in to Hostinger hPanel, open Websites, then Manage for etccapps.com.",
         "Go to Advanced, then Cron Jobs.",

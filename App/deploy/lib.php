@@ -1581,6 +1581,25 @@ function membership_reeder_history_list($limit = 60) {
     return is_array($rows) ? array_slice(array_reverse($rows), 0, $limit) : [];
 }
 
+// Saves just the automatic-send day (0 = off) and re-arms the schedule: if the month was marked finished by a run that did
+// not actually email Reeder (older runs, or a day that has since changed), that mark is cleared so the email still goes out
+// on the new day this month. A month in which an email really went out is left alone, so saving never causes a second one.
+// Returns '' or an error message.
+function membership_reeder_schedule_save($day) {
+    $day = (int)$day;
+    if ($day < 0 || $day > 28) return 'Choose a day from 1 to 28, or leave it blank for off.';
+    $file = membership_reeder_settings_file();
+    $ok = membership_with_lock($file, function () use ($file, $day) {
+        $d = membership_read_json($file, []);
+        if (!is_array($d)) $d = [];
+        $d['scheduleDay'] = $day;
+        $last = $d['lastScheduledRun'] ?? null;
+        if (empty($last['emailed'])) { $d['lastScheduledMonth'] = ''; $d['lastScheduledRun'] = null; }
+        return membership_write_json($file, $d) ? true : false;
+    });
+    return $ok ? '' : 'Could not save the schedule.';
+}
+
 // Automatic monthly email to Reeder. Run by the hosting cron job (reeder-cron.php, $source 'cron') and, as a fallback, after
 // site visits ($source 'visit'). It is due once the chosen day of the month (club time, America/New_York) has arrived and
 // nothing has been sent yet this month. A month is only marked done when the send worked or nothing was waiting; a failed
@@ -1619,7 +1638,7 @@ function membership_reeder_run_schedule($source = 'visit') {
                     $done = is_int($r) || $nothing;
                     membership_with_lock($file, function () use ($file, $r, $done, $month) {
                         $d = membership_read_json($file, []);
-                        $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => is_int($r) ? $r : 0, 'error' => $done ? '' : (string)$r];
+                        $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => is_int($r) ? $r : 0, 'emailed' => is_int($r), 'error' => $done ? '' : (string)$r];
                         if ($done) $d['lastScheduledMonth'] = $month;
                         return membership_write_json($file, $d) ? true : false;
                     });

@@ -159,6 +159,12 @@ if ($action === 'reeder_member_delete') {
     dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.' . ($told ? ' Reeder will be told the member opted out in the next email sent to Reeder.' : '')]));
 }
 
+if ($action === 'reeder_schedule_save') {
+    $err = membership_reeder_schedule_save($body['scheduleDay'] ?? 0);
+    if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Schedule saved.']));
+}
+
 if ($action === 'reeder_settings_save') {
     $err = membership_reeder_settings_save($body['toEmail'] ?? '', $body['subject'] ?? '', $body['body'] ?? '', array_key_exists('scheduleDay', $body) ? $body['scheduleDay'] : null);
     if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
