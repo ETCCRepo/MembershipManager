@@ -1773,8 +1773,9 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Send to Reeder automatically on", rwDay]));
     var lsr = rw.settings.lastScheduledRun;
-    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day (or the next time anyone opens the site after it), listing the changes Reeder has not been told about. Save email settings to apply." +
+    rwBox.appendChild(el("div", { class: "hint", text: "When a day is chosen, the email goes out once a month on that day, listing the changes Reeder has not been told about. Save email settings to apply. For it to go out without anyone opening the site, add a daily Cron Job in the hosting control panel (hPanel > Advanced > Cron Jobs) with the command below; without it, it goes out the first time anyone opens the site on or after that day." +
       (lsr && lsr.at ? " Last automatic run: " + fmtDateTime(lsr.at) + (lsr.error ? " - failed (" + lsr.error + "), retrying hourly." : " - " + lsr.sent + " member" + (lsr.sent === 1 ? "" : "s") + " reported.") : "") }));
+    if (rw.cronCommand) rwBox.appendChild(el("div", { class: "hint" }, ["Cron command (run once a day): ", el("code", { text: rw.cronCommand, style: "user-select:all" })]));
     rwBox.appendChild(el("div", { class: "hint" }, ["Member details you can put in the subject or message (hover for the name): "].concat(chips)));
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
     if ((rw.queuedRemovals || []).length) rwBox.appendChild(el("div", { class: "hint", text: "Deleted from the program, waiting to be reported to Reeder in the next email: " + rw.queuedRemovals.join(", ") + "." }));
