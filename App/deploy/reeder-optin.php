@@ -52,7 +52,20 @@ if ($token !== '') {
             ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards.' : 'You are opted out of the Reeder Rewards.') . '</p>'
             : '<div class="errors"><p style="margin:0">Could not save that right now. Please try again in a moment.</p></div>';
     } else {
-        $html = '<form method="post"><input type="hidden" name="t" value="' . $h($token) . '">' .
+        // Who this applies to, from the membership table. Shown only here, after the emailed link has proven the
+        // reader controls the address, never on the public first page.
+        $who = '';
+        $byNumber = [];
+        foreach (membership_roster() as $m) { if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m; }
+        foreach ($parsed[1] as $n) {
+            $m = $byNumber[(string)$n] ?? null;
+            if (!$m) continue;
+            $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
+            $who .= '<div style="background:#f6f7f9;border:1px solid #e3e6ea;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.5">' .
+                '<b>' . $h(trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? ''))) . '</b><br>' .
+                ($addr !== '' ? $h($addr) . '<br>' : '') . $h($m['email'] ?? '') . '</div>';
+        }
+        $html = '<form method="post"><input type="hidden" name="t" value="' . $h($token) . '">' . $who .
             '<p style="text-align:center">Confirm that you want to <b>' . ($parsed[0] === 'in' ? 'opt in to' : 'opt out of') . '</b> the Reeder Rewards.</p>' .
             '<button type="submit" class="btn">Confirm</button></form>';
     }
