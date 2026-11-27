@@ -1290,11 +1290,21 @@ function membership_reeder_pending($r) {
 
 function membership_reeder_lists() {
     $in = []; $out = [];
+    $byNumber = [];
+    foreach (membership_roster() as $m) { if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m; }
     foreach (membership_reeder_list() as $r) {
         if (!membership_reeder_pending($r)) continue;
+        $m = $byNumber[(string)$r['memberNumber']] ?? [];
         $line = '  - ' . $r['name'] . ' (#' . $r['memberNumber'] . ')';
-        if (!empty($r['optedOutAt'])) $out[] = $line . ' - opted out ' . membership_report_date($r['optedOutAt']);
-        else $in[] = $line . ' - opted in ' . membership_report_date($r['addedAt']);
+        $line .= !empty($r['optedOutAt']) ? ' - opted out ' . membership_report_date($r['optedOutAt']) : ' - opted in ' . membership_report_date($r['addedAt']);
+        $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
+        if ($addr !== '') $line .= "
+      Address: " . $addr;
+        if (trim((string)($m['email'] ?? '')) !== '') $line .= "
+      Email: " . trim((string)$m['email']);
+        if (trim((string)($m['phone'] ?? '')) !== '') $line .= "
+      Phone: " . trim((string)$m['phone']);
+        if (!empty($r['optedOutAt'])) $out[] = $line; else $in[] = $line;
     }
     return [$in, $out];
 }
