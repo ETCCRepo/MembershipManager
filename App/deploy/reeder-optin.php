@@ -138,6 +138,8 @@ if ($token !== '') {
 }
 membership_reset_page($title, $sub, $html, [
     'back' => false,
-    'logoHtml' => '<div style="text-align:center;margin-bottom:14px"><img src="reeder-logo.jpg" alt="Reeder Chevrolet" style="max-width:100%;height:auto;max-height:70px"></div>',
+    'logoHtml' => '<div style="display:flex;align-items:center;justify-content:center;gap:18px;flex-wrap:wrap;margin-bottom:14px">' .
+        '<img src="ETCClogoWhiteBackground.png" alt="East Tennessee Corvette Club" style="height:70px;width:auto;max-width:45%">' .
+        '<img src="reeder-logo.jpg" alt="Reeder Chevrolet" style="height:55px;width:auto;max-width:50%"></div>',
     'css' => ':root{--red:#c60204;--red-dark:#8f0103}.panel{border-top:5px solid #c60204}',
 ]);
