@@ -75,7 +75,7 @@ function reeder_optin_card($m, $h) {
 // etccwebsite.com addresses are accepted, so this cannot be used as an open redirect; the default is the club site.
 $ret = (string)($_POST['ret'] ?? $_GET['ret'] ?? ($_SERVER['HTTP_REFERER'] ?? ''));
 if (!preg_match('#^https://([a-z0-9-]+\.)?etccwebsite\.com(/|$)#i', $ret)) $ret = 'https://www.etccwebsite.com/';
-$retJs = json_encode($ret, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+$retJs = htmlspecialchars(json_encode($ret, JSON_UNESCAPED_SLASHES), ENT_QUOTES, 'UTF-8'); // a JS string, HTML-escaped for the onclick attribute
 $okBtn = '<button type="button" class="btn" style="margin-top:14px" onclick="window.close();setTimeout(function(){location.href=' . $retJs . '},300)">OK</button>';
 $html = '';
 $token = (string)($_GET['t'] ?? $_POST['t'] ?? '');
