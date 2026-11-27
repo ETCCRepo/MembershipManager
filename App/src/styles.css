@@ -4,6 +4,7 @@
 :root {
   --red: #b0141e;
   --red-dark: #7d0e15;
+  color-scheme: light; /* the page has no dark theme: stop iPad/Android dark mode recolouring it (the white header made the hamburger vanish) */
   --ink: #1a1a1a;
   --muted: #667085;
   --line: #e3e6ea;
@@ -41,7 +42,7 @@ header.app h1 { font-size: 19px; margin: 0; font-weight: 700; letter-spacing: .2
   transition: background 0.12s;
 }
 .hamburger-btn:hover { background: rgba(0,0,0,0.06); }
-.hamburger-btn .bar { display: block; width: 22px; height: 2px; background: var(--ink); border-radius: 2px; transition: transform 0.2s, opacity 0.2s; }
+.hamburger-btn .bar { display: block; width: 22px; height: 2px; background: #1a1a1a !important; border-radius: 2px; transition: transform 0.2s, opacity 0.2s; }
 .hamburger-btn.open .bar:nth-child(1) { transform: translateY(7px) rotate(45deg); }
 .hamburger-btn.open .bar:nth-child(2) { opacity: 0; }
 .hamburger-btn.open .bar:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
