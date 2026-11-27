@@ -1769,7 +1769,7 @@
     rw.members.forEach(function (r) { if (!r.optedOutAt) rwEnrolled[r.memberNumber] = r; });
     if (!rw.members.length) rwBox.appendChild(el("div", { class: "hint", text: "Nobody has opted in yet." }));
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opt-In", "Opt-Out", "Status", "Last email to Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", {}, [el("tr", {}, ["Name", "Email", "Member #", "Opt-In", "Opt-Out", "Status", "Notified Reeder", ""].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, rw.members.map(function (r) {
         var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
         rwDel.addEventListener("click", function () {
