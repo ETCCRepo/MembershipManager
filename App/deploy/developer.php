@@ -160,16 +160,11 @@ if ($action === 'reeder_settings_save') {
 }
 
 if ($action === 'reeder_test') {
-    // Sends the template, filled in for the chosen (or first enrolled) member, to the developer recovery mailbox only
-    // -- never to Reeder -- so the wording can be checked.
-    $mn = trim((string)($body['memberNumber'] ?? ''));
-    $sample = null;
-    foreach (membership_roster() as $m) {
-        $n = (string)($m['memberNumber'] ?? '');
-        if (($mn !== '' && $n === $mn) || ($mn === '' && membership_reeder_is_enrolled($n))) { $sample = $m; break; }
-    }
-    if (!$sample) dev_out(422, ['ok' => false, 'error' => 'Add at least one member to the program first, so there is someone to fill the template in with.']);
-    $r = membership_reeder_send($sample, membership_mail_recipient());
+    // Sends the summary email (every member who has opted in or out, filled into the template) to the admin mailbox
+    // only -- never to Reeder -- so the wording and lists can be checked.
+    if (!membership_reeder_list()) dev_out(422, ['ok' => false, 'error' => 'Nobody has opted in or out yet, so there is nothing to list.']);
+    list($subject, $text) = membership_reeder_digest(membership_reeder_settings());
+    $r = membership_send_mail(membership_mail_recipient(), $subject, $text);
     if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The test email could not be sent.']);
     dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent to the admin mailbox (not to Reeder).']));
 }

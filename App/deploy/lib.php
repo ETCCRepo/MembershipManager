@@ -1274,6 +1274,45 @@ function membership_reeder_render($template, $member, $signedInAt) {
     return preg_replace_callback('/\{\{\s*([A-Za-z]+)\s*\}\}/', function ($m) use ($vals) { return $vals[$m[1]] ?? ''; }, (string)$template);
 }
 
+// The opted-in / opted-out lists for the Reeder email (the summary form of the message). In the template, put
+// {{optedInMembers}} and {{optedOutMembers}} where each list should go; a template without them gets each list inserted
+// right after its "opted-in" / "opted-out" line (appended at the end if there is no such line).
+function membership_reeder_lists() {
+    $in = []; $out = [];
+    foreach (membership_reeder_list() as $r) {
+        $line = '  - ' . $r['name'] . ' (#' . $r['memberNumber'] . ')';
+        if (!empty($r['optedOutAt'])) $out[] = $line . ' - opted out ' . membership_report_date($r['optedOutAt']);
+        else $in[] = $line . ' - opted in ' . membership_report_date($r['addedAt']);
+    }
+    return [$in, $out];
+}
+
+function membership_reeder_digest($set) {
+    list($in, $out) = membership_reeder_lists();
+    $inText = $in ? implode("\n", $in) : '  (none)';
+    $outText = $out ? implode("\n", $out) : '  (none)';
+    $body = (string)$set['body'];
+    $hasIn = preg_match('/\{\{\s*optedInMembers\s*\}\}/', $body);
+    $hasOut = preg_match('/\{\{\s*optedOutMembers\s*\}\}/', $body);
+    $body = preg_replace_callback('/\{\{\s*optedInMembers\s*\}\}/', function () use ($inText) { return $inText; }, $body);
+    $body = preg_replace_callback('/\{\{\s*optedOutMembers\s*\}\}/', function () use ($outText) { return $outText; }, $body);
+    $lines = preg_split('/\r?\n/', $body);
+    $res = []; $doneIn = $hasIn; $doneOut = $hasOut;
+    foreach ($lines as $ln) {
+        $res[] = $ln;
+        if (!$doneOut && preg_match('/opted[- ]?out/i', $ln)) { $res[] = $outText; $doneOut = true; }
+        elseif (!$doneIn && preg_match('/opted[- ]?in/i', $ln)) { $res[] = $inText; $doneIn = true; }
+    }
+    if (!$doneIn) { $res[] = ''; $res[] = 'Opted in:'; $res[] = $inText; }
+    if (!$doneOut) { $res[] = ''; $res[] = 'Opted out:'; $res[] = $outText; }
+    $names = [];
+    foreach (membership_reeder_list() as $r) $names[] = $r['name'];
+    $when = date('n/j/Y g:i A T');
+    $subject = str_replace(["\r", "\n"], ' ', membership_reeder_render($set['subject'], ['firstName' => '', 'lastName' => ''], $when));
+    $subject = str_replace('  ', ' ', $subject);
+    return [$subject, implode("\n", $res)];
+}
+
 // Sends the Reeder email for one member. $to is the recipient (the saved Reeder address, or the developer mailbox for
 // the test button). Returns true or an error string. Never throws: a failed email must never break a sign-in.
 function membership_reeder_send($member, $to) {
