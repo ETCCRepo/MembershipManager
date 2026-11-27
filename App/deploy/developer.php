@@ -32,7 +32,7 @@ function dev_status() {
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $out['accessReport'] = membership_access_report();
     $out['emailLog'] = membership_email_log_list();
-    $out['reeder'] = ['members' => membership_reeder_list(), 'cronCommand' => '/usr/bin/php ' . __DIR__ . '/reeder-cron.php', 'queuedRemovals' => array_map(function ($r) { return $r['name'] ?: ('Member #' . $r['memberNumber']); }, membership_reeder_removed_rows()), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
+    $out['reeder'] = ['members' => membership_reeder_list(), 'runHistory' => membership_reeder_history_list(), 'cronCommand' => '/usr/bin/php ' . __DIR__ . '/reeder-cron.php', 'queuedRemovals' => array_map(function ($r) { return $r['name'] ?: ('Member #' . $r['memberNumber']); }, membership_reeder_removed_rows()), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [

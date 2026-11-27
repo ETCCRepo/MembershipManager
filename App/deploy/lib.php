@@ -1516,6 +1516,7 @@ function membership_email_log_add($to, $cc, $bcc, $subject, $body, $result) {
         $entry = ['id' => bin2hex(random_bytes(6)), 'at' => gmdate('c'), 'to' => (string)$to, 'cc' => (string)$cc, 'bcc' => (string)$bcc,
             'subject' => (string)$subject, 'body' => membership_email_log_redact($body), 'ok' => $result === true,
             'error' => $result === true ? '' : substr((string)$result, 0, 300)];
+        $GLOBALS['reeder_last_email_id'] = $entry['id']; // lets a caller link to the entry it just caused (Reeder run history)
         membership_with_lock($file, function () use ($file, $entry) {
             $rows = membership_read_json($file, []);
             if (!is_array($rows)) $rows = [];
@@ -1554,38 +1555,79 @@ function membership_email_log_delete($id) {
     });
 }
 
-// Automatic monthly email to Reeder. Called after every index.php request (after the page has been sent, so no visitor
-// waits for it). It is due once the chosen day of the month (club time, America/New_York) has arrived and nothing has
-// been sent yet this month, so a day with no visitors is simply caught up on the next visit. A month is only marked done
-// when the send worked or nothing was waiting; a failed send is retried at most once an hour.
-function membership_reeder_run_schedule() {
+// Run history for the automatic monthly email (Admin -> Reeder Rewards). Every run of the cron job is recorded, including
+// days when nothing was due; a run triggered by a site visit is recorded only when it actually tried to send. Newest last
+// in the file, capped at 200.
+function membership_reeder_history_file() { return membership_data_dir() . '/reeder-run-history.json'; }
+
+function membership_reeder_history_add($source, $status, $sent, $note, $emailId = '') {
+    try {
+        $file = membership_reeder_history_file();
+        $entry = ['at' => gmdate('c'), 'source' => $source, 'status' => $status, 'sent' => (int)$sent, 'note' => (string)$note, 'emailId' => (string)$emailId];
+        membership_with_lock($file, function () use ($file, $entry) {
+            $rows = membership_read_json($file, []);
+            if (!is_array($rows)) $rows = [];
+            $rows[] = $entry;
+            if (count($rows) > 200) $rows = array_slice($rows, -200);
+            return membership_write_json($file, $rows) ? true : false;
+        });
+    } catch (Throwable $e) { /* history must never stop a run */ }
+}
+
+function membership_reeder_history_list($limit = 60) {
+    $rows = membership_read_json(membership_reeder_history_file(), []);
+    return is_array($rows) ? array_slice(array_reverse($rows), 0, $limit) : [];
+}
+
+// Automatic monthly email to Reeder. Run by the hosting cron job (reeder-cron.php, $source 'cron') and, as a fallback, after
+// site visits ($source 'visit'). It is due once the chosen day of the month (club time, America/New_York) has arrived and
+// nothing has been sent yet this month. A month is only marked done when the send worked or nothing was waiting; a failed
+// send is retried at most once an hour. Returns [status, sent, note].
+function membership_reeder_run_schedule($source = 'visit') {
+    $res = ['off', 0, 'Automatic sending is off'];
+    $GLOBALS['reeder_last_email_id'] = '';
     try {
         $set = membership_reeder_settings();
-        if ($set['scheduleDay'] < 1 || $set['toEmail'] === '') return;
-        $now = new DateTime('now', new DateTimeZone('America/New_York'));
-        $month = $now->format('Y-m');
-        if ((int)$now->format('j') < $set['scheduleDay'] || $set['lastScheduledMonth'] === $month) return;
-        $last = $set['lastScheduledRun'];
-        if ($last && !empty($last['error']) && !empty($last['at']) && time() - strtotime($last['at']) < 3600) return;
-        $file = membership_reeder_settings_file();
-        // Claim the attempt under the lock so two visitors cannot both send.
-        $claimed = membership_with_lock($file, function () use ($file, $month) {
-            $cur = membership_reeder_settings();
-            if ($cur['lastScheduledMonth'] === $month) return false;
-            $last = $cur['lastScheduledRun'];
-            if ($last && !empty($last['error']) && !empty($last['at']) && time() - strtotime($last['at']) < 3600) return false;
-            $d = membership_read_json($file, []);
-            $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => 0, 'error' => 'running'];
-            return membership_write_json($file, $d) ? true : false;
-        });
-        if (!$claimed) return;
-        $r = membership_reeder_send_pending();
-        $done = is_int($r) || $r === 'No status changes are waiting to be reported to Reeder.';
-        membership_with_lock($file, function () use ($file, $r, $done, $month) {
-            $d = membership_read_json($file, []);
-            $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => is_int($r) ? $r : 0, 'error' => $done ? '' : (string)$r];
-            if ($done) $d['lastScheduledMonth'] = $month;
-            return membership_write_json($file, $d) ? true : false;
-        });
-    } catch (Throwable $e) { /* a scheduled send must never break a page */ }
+        if ($set['scheduleDay'] < 1) $res = ['off', 0, 'Automatic sending is off'];
+        elseif ($set['toEmail'] === '') $res = ['off', 0, 'No Reeder email address is saved'];
+        else {
+            $now = new DateTime('now', new DateTimeZone('America/New_York'));
+            $month = $now->format('Y-m');
+            $last = $set['lastScheduledRun'];
+            $retryWait = $last && !empty($last['error']) && !empty($last['at']) && time() - strtotime($last['at']) < 3600;
+            if ((int)$now->format('j') < $set['scheduleDay']) $res = ['not_due', 0, 'Not due yet (scheduled for day ' . $set['scheduleDay'] . ')'];
+            elseif ($set['lastScheduledMonth'] === $month) $res = ['already_done', 0, 'Already sent this month'];
+            elseif ($retryWait) $res = ['retry_wait', 0, 'Waiting an hour after a failed send'];
+            else {
+                $file = membership_reeder_settings_file();
+                // Claim the attempt under the lock so two runs cannot both send.
+                $claimed = membership_with_lock($file, function () use ($file, $month) {
+                    $cur = membership_reeder_settings();
+                    if ($cur['lastScheduledMonth'] === $month) return false;
+                    $l = $cur['lastScheduledRun'];
+                    if ($l && !empty($l['error']) && !empty($l['at']) && time() - strtotime($l['at']) < 3600) return false;
+                    $d = membership_read_json($file, []);
+                    $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => 0, 'error' => 'running'];
+                    return membership_write_json($file, $d) ? true : false;
+                });
+                if (!$claimed) $res = ['already_done', 0, 'Another run just handled it'];
+                else {
+                    $r = membership_reeder_send_pending();
+                    $nothing = $r === 'No status changes are waiting to be reported to Reeder.';
+                    $done = is_int($r) || $nothing;
+                    membership_with_lock($file, function () use ($file, $r, $done, $month) {
+                        $d = membership_read_json($file, []);
+                        $d['lastScheduledRun'] = ['at' => gmdate('c'), 'sent' => is_int($r) ? $r : 0, 'error' => $done ? '' : (string)$r];
+                        if ($done) $d['lastScheduledMonth'] = $month;
+                        return membership_write_json($file, $d) ? true : false;
+                    });
+                    $res = is_int($r) ? ['sent', $r, 'Email sent to Reeder']
+                        : ($nothing ? ['nothing', 0, 'Nothing to report, no email sent'] : ['failed', 0, (string)$r]);
+                }
+            }
+        }
+    } catch (Throwable $e) { $res = ['failed', 0, 'Unexpected error']; }
+    // A cron run is always recorded; a visit only when it actually attempted something.
+    if ($source === 'cron' || in_array($res[0], ['sent', 'nothing', 'failed'], true)) membership_reeder_history_add($source, $res[0], $res[1], $res[2], (string)($GLOBALS['reeder_last_email_id'] ?? ''));
+    return $res;
 }

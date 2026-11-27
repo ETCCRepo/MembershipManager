@@ -9,8 +9,5 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require __DIR__ . '/lib.php';
 require __DIR__ . '/mailer.php';
 
-membership_reeder_run_schedule();
-$set = membership_reeder_settings();
-$last = $set['lastScheduledRun'];
-echo date('c') . ' schedule day ' . ($set['scheduleDay'] ?: 'off') . '; last run: ' .
-    ($last && !empty($last['at']) ? $last['at'] . ' sent ' . (int)$last['sent'] . ($last['error'] ? ' error: ' . $last['error'] : '') : 'never') . "\n";
+$res = membership_reeder_run_schedule('cron');
+echo date('c') . ' ' . $res[0] . ': ' . $res[2] . ($res[1] ? ' (' . $res[1] . ' reported)' : '') . "\n";

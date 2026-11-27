@@ -1793,6 +1793,29 @@
       rwBox.appendChild(el("div", { class: "hint" }, [el("b", { text: "Setting up the cron job" }), el("ol", { style: "margin:6px 0 0 18px;padding:0" }, cronSteps.map(function (t) { return el("li", { text: t }); })),
         "The wording in hPanel may differ slightly from the steps above."]));
     }
+    // History: every run of the cron job (including days when nothing was due) and any send a site visit triggered.
+    var runs = rw.runHistory || [];
+    var statusText = { sent: "Sent", nothing: "Nothing to report", failed: "Failed", not_due: "Not due", already_done: "Already sent this month", retry_wait: "Waiting to retry", off: "Off" };
+    rwBox.appendChild(el("h4", { text: "Automatic send history" }));
+    if (!runs.length) rwBox.appendChild(el("div", { class: "hint", text: "No automatic runs yet. Each time the cron job runs, a row is added here." }));
+    else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, ["Ran at", "Run by", "Result", "Members reported", "Details", "Email"].map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, runs.map(function (r) {
+        var mailLink = "";
+        if (r.emailId) {
+          mailLink = el("button", { class: "btn", type: "button" }, ["View email"]);
+          mailLink.addEventListener("click", function () {
+            mailLink.disabled = true;
+            devApi("email_log_get", { id: r.emailId }).then(function (j) {
+              mailLink.disabled = false;
+              if (j && j.ok) showEmail(j.email); else window.alert((j && j.error) || "That email is no longer in the Email log.");
+            }).catch(function () { mailLink.disabled = false; window.alert("Could not reach the server."); });
+          });
+        }
+        return el("tr", {}, [fmtDateTime(r.at), r.source === "cron" ? "Cron job" : "Site visit", statusText[r.status] || r.status, r.sent ? String(r.sent) : "", r.note || ""]
+          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [mailLink])]));
+      }))
+    ]), "reeder-runs")]));
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
     if ((rw.queuedRemovals || []).length) rwBox.appendChild(el("div", { class: "hint", text: "Deleted from the program, waiting to be reported to Reeder in the next email: " + rw.queuedRemovals.join(", ") + "." }));
     rwBox.appendChild(rwMsg);
