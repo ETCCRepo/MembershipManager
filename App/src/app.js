@@ -872,7 +872,7 @@
     return view;
   }
 
-  // ---------- Reeder Rewards Program ----------
+  // ---------- Reeder Rewards ----------
   // Members who opted in to the Reeder Chevrolet rewards program, with their opt-in date. Managed in Developer.
   function buildReederView() {
     var view = el("div", { class: "view" });
@@ -889,7 +889,7 @@
       .concat(reportButtons("reeder", function () { download("reeder-rewards-members.csv", I.toCsv(header, rows.map(cells))); })));
     view.appendChild(toolbar);
     if (!rows.length) {
-      view.appendChild(el("div", { class: "panel empty-state", text: "No members have opted in to the Reeder Rewards Program yet." }));
+      view.appendChild(el("div", { class: "panel empty-state", text: "No members have opted in to the Reeder Rewards yet." }));
       return view;
     }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
@@ -1728,10 +1728,10 @@
     acBox.appendChild(pmBox);
     view.appendChild(makeCollapsible(acBox, "dev:access-control"));
 
-    // Reeder Reward Program: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in
+    // Reeder Rewards: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in
     // through their own access link / remembered browser (a shared-password sign-in does not say who it was).
     var rw = state.dev.reeder || { members: [], settings: { toEmail: "", subject: "", body: "" }, fields: {} };
-    var rwBox = el("div", { class: "panel pw-form wide xwide" }, [el("h3", { text: "Reeder Reward Program" }),
+    var rwBox = el("div", { class: "panel pw-form wide xwide" }, [el("h3", { text: "Reeder Rewards" }),
       el("div", { class: "hint", text: "Members who opted in. When one signs in with their own access link or remembered browser, Reeder Chevrolet is emailed (at most once per member every 12 hours). A sign-in with the shared website password does not identify anyone, so it sends nothing." })]);
     var rwMsg = el("div", { class: "hint", role: "status" });
     function rwSay(cls, text) { rwMsg.className = cls; rwMsg.textContent = text; }
@@ -1773,7 +1773,7 @@
       el("tbody", {}, rw.members.map(function (r) {
         var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
         rwDel.addEventListener("click", function () {
-          if (!window.confirm("Delete " + r.name + " from the Reeder Reward Program? The entry, including the opt-in and opt-out dates, is removed from this list and the Reeder Rewards tab. This cannot be undone.")) return;
+          if (!window.confirm("Delete " + r.name + " from the Reeder Rewards? The entry, including the opt-in and opt-out dates, is removed from this list and the Reeder Rewards tab. This cannot be undone.")) return;
           rwCall("reeder_member_delete", { memberNumber: r.memberNumber }, rwDel, "Deleted " + r.name + " from the program.");
         });
         var rm;
@@ -1783,7 +1783,7 @@
         } else {
           rm = el("button", { class: "btn", type: "button" }, ["Opt out"]);
           rm.addEventListener("click", function () {
-            if (!window.confirm("Opt " + r.name + " out of the Reeder Reward Program? They stay listed on the Reeder Rewards tab as opted out, and no more emails are sent to Reeder when they sign in.")) return;
+            if (!window.confirm("Opt " + r.name + " out of the Reeder Rewards? They stay listed on the Reeder Rewards tab as opted out, and no more emails are sent to Reeder when they sign in.")) return;
             rwCall("reeder_member_set", { memberNumber: r.memberNumber, enrolled: false }, rm, r.name + " opted out.");
           });
         }
@@ -1791,7 +1791,7 @@
           .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [rm, " ", rwDel])]));
       }))
     ]), "reeder-members")]));
-    var rwSearch = el("input", { type: "search", placeholder: "Add a member: search by name or member #…", "aria-label": "Search roster to add to the Reeder Reward Program", style: "width:100%;max-width:360px" });
+    var rwSearch = el("input", { type: "search", placeholder: "Add a member: search by name or member #…", "aria-label": "Search roster to add to the Reeder Rewards", style: "width:100%;max-width:360px" });
     var rwResults = el("div", { class: "tablewrap" });
     rwSearch.addEventListener("input", function () {
       var q = rwSearch.value.trim().toLowerCase();

@@ -144,13 +144,13 @@ if ($action === 'reeder_member_set') {
     if ($mn === '') dev_out(422, ['ok' => false, 'error' => 'Missing member number.']);
     $enroll = !empty($body['enrolled']);
     if (!membership_reeder_set($mn, $enroll)) dev_out(500, ['ok' => false, 'error' => 'Could not save that change.']);
-    dev_out(200, array_merge(dev_status(), ['message' => $enroll ? 'Member opted in to the Reeder Reward Program.' : 'Member opted out of the Reeder Reward Program.']));
+    dev_out(200, array_merge(dev_status(), ['message' => $enroll ? 'Member opted in to the Reeder Rewards.' : 'Member opted out of the Reeder Rewards.']));
 }
 
 if ($action === 'reeder_member_delete') {
     $mn = trim((string)($body['memberNumber'] ?? ''));
     if ($mn === '' || !membership_reeder_delete($mn)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that entry.']);
-    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Reward Program.']));
+    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.']));
 }
 
 if ($action === 'reeder_settings_save') {

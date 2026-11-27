@@ -1154,7 +1154,7 @@ function membership_dev_password_login_ok($pw) {
 }
 
 
-// ---- Reeder Reward Program: members who have opted in (tracked by member number, like permissions). When one of
+// ---- Reeder Rewards: members who have opted in (tracked by member number, like permissions). When one of
 // them signs in through their own access link or remembered-browser cookie (the only sign-ins that identify WHO
 // signed in), an email built from an editable template is sent to Reeder Chevrolet. A password sign-in does not
 // identify a member, so it never triggers it. Settings: data/reeder-settings.json; members: data/reeder-members.json.
@@ -1176,8 +1176,8 @@ function membership_reeder_settings() {
     if (!is_array($d)) $d = [];
     return [
         'toEmail' => (string)($d['toEmail'] ?? ''),
-        'subject' => (string)($d['subject'] ?? 'Reeder Reward Program: {{fullName}} signed in'),
-        'body' => (string)($d['body'] ?? "A Reeder Reward Program member signed in to the ETCC Membership Manager.\n\n" .
+        'subject' => (string)($d['subject'] ?? 'Reeder Rewards: {{fullName}} signed in'),
+        'body' => (string)($d['body'] ?? "A Reeder Rewards member signed in to the ETCC Membership Manager.\n\n" .
             "Name: {{fullName}}\nMember #: {{memberNumber}}\nEmail: {{email}}\nPhone: {{phone}}\n" .
             "Address: {{address}}, {{city}}, {{state}} {{zip}}\nCorvette: {{year}} {{model}} ({{color}})\n" .
             "Membership: {{membershipType}}, {{status}}, expires {{expirationDate}}\n\nSigned in: {{signedInAt}}\n"),
@@ -1352,10 +1352,10 @@ function membership_report_date($iso) {
 function membership_report_text($which) {
     if ($which === 'reeder') {
         $rows = membership_reeder_list();
-        $lines = ['Reeder Rewards Program members (' . count($rows) . ', including opted out)', ''];
+        $lines = ['Reeder Rewards members (' . count($rows) . ', including opted out)', ''];
         foreach ($rows as $r) $lines[] = $r['name'] . ' | #' . $r['memberNumber'] . ' | ' . $r['email'] . ' | opted in ' . membership_report_date($r['addedAt']) . ($r['optedOutAt'] ? ' | OPTED OUT ' . membership_report_date($r['optedOutAt']) : '');
         if (!$rows) $lines[] = 'Nobody has opted in yet.';
-        return ['ETCC Membership Manager — Reeder Rewards Program members', implode("\n", $lines) . "\n"];
+        return ['ETCC Membership Manager — Reeder Rewards members', implode("\n", $lines) . "\n"];
     }
     $rows = membership_access_report();
     $lines = ['Members with access (' . count($rows) . ', including revoked)', ''];

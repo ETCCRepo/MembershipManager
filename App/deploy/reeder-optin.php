@@ -12,7 +12,7 @@ require __DIR__ . '/mailer.php';
 
 $h = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
 $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
-$title = 'Reeder Rewards Program';
+$title = 'Reeder Rewards';
 $sub = 'East Tennessee Corvette Club — Membership Manager';
 $input = 'style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit"';
 
@@ -49,11 +49,11 @@ if ($token !== '') {
         $ok = true;
         foreach ($parsed[1] as $n) { if (!membership_reeder_set($n, $parsed[0] === 'in')) $ok = false; }
         $html = $ok
-            ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards Program.' : 'You are opted out of the Reeder Rewards Program.') . '</p>'
+            ? '<p class="success">' . ($parsed[0] === 'in' ? 'You are opted in to the Reeder Rewards.' : 'You are opted out of the Reeder Rewards.') . '</p>'
             : '<div class="errors"><p style="margin:0">Could not save that right now. Please try again in a moment.</p></div>';
     } else {
         $html = '<form method="post"><input type="hidden" name="t" value="' . $h($token) . '">' .
-            '<p style="text-align:center">Confirm that you want to <b>' . ($parsed[0] === 'in' ? 'opt in to' : 'opt out of') . '</b> the Reeder Rewards Program.</p>' .
+            '<p style="text-align:center">Confirm that you want to <b>' . ($parsed[0] === 'in' ? 'opt in to' : 'opt out of') . '</b> the Reeder Rewards.</p>' .
             '<button type="submit" class="btn">Confirm</button></form>';
     }
 } else {
@@ -81,7 +81,7 @@ if ($token !== '') {
                 } else {
                     $url = membership_reset_base_url('reeder-optin.php') . '?t=' . reeder_optin_token($action, $numbers);
                     $what = $action === 'in' ? 'opt in to' : 'opt out of';
-                    $body = "Someone asked to $what the Reeder Rewards Program for this email address on the ETCC Membership Manager.\n\n" .
+                    $body = "Someone asked to $what the Reeder Rewards for this email address on the ETCC Membership Manager.\n\n" .
                         "To confirm, open this link and press Confirm (it works for 24 hours):\n" . $url . "\n\n" .
                         "If you did not ask for this, ignore this email. Nothing changes unless the link is confirmed.";
                     if (membership_send_mail($email, 'ETCC - confirm your Reeder Rewards ' . ($action === 'in' ? 'opt-in' : 'opt-out'), $body) === true) {
@@ -102,8 +102,8 @@ if ($token !== '') {
         if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
         $html .= '<form method="post">' .
             '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>' .
-            '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards Program</label><br>' .
-            '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards Program</label></div>' .
+            '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards</label><br>' .
+            '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards</label></div>' .
             '<button type="submit" class="btn">Continue</button></form>';
     }
 }
