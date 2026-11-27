@@ -1755,7 +1755,7 @@
     function rwPending(r) { return !!r.statusChangedAt && (!r.lastNotifiedAt || new Date(r.statusChangedAt) > new Date(r.lastNotifiedAt)); }
     var rwSend = el("button", { class: "btn", type: "button" }, ["Send email to Reeder"]);
     rwSend.addEventListener("click", function () {
-      var n = rw.members.filter(rwPending).length;
+      var n = rw.members.filter(rwPending).length + (rw.queuedRemovals || []).length;
       if (!rw.settings.toEmail) { rwSay("errors", "Enter the Reeder email address and save it first."); return; }
       if (!n) { rwSay("errors", "No status changes are waiting to be reported to Reeder."); return; }
       if (!window.confirm("Send " + n + " member" + (n === 1 ? "" : "s") + " (opted in or out) to " + rw.settings.toEmail + "? They are then marked as reported and not sent again.")) return;
@@ -1770,6 +1770,7 @@
     rwBox.appendChild(el("label", { class: "ctl stack" }, ["Message template", rwBody]));
     rwBox.appendChild(el("div", { class: "hint" }, ["Member details you can put in the subject or message (hover for the name): "].concat(chips)));
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
+    if ((rw.queuedRemovals || []).length) rwBox.appendChild(el("div", { class: "hint", text: "Deleted from the program, waiting to be reported to Reeder in the next email: " + rw.queuedRemovals.join(", ") + "." }));
     rwBox.appendChild(rwMsg);
 
     var rwIn = rw.members.filter(function (r) { return !r.optedOutAt; });
@@ -1783,7 +1784,7 @@
         var rwDel = el("button", { class: "btn", type: "button" }, ["Delete"]);
         rwDel.addEventListener("click", function () {
           if (!window.confirm("Delete " + r.name + " from the Reeder Rewards? The entry, including the opt-in and opt-out dates, is removed from this list and the Reeder Rewards tab. This cannot be undone.")) return;
-          var tell = !!rw.settings.toEmail && window.confirm("Also email Reeder (" + rw.settings.toEmail + ") now that " + r.name + " has opted out?\n\nOK = delete and notify Reeder\nCancel = delete without notifying Reeder");
+          var tell = window.confirm("Should Reeder also be told that " + r.name + " has opted out?\n\nOK = include " + r.name + " in the next email sent to Reeder\nCancel = delete without telling Reeder");
           rwCall("reeder_member_delete", { memberNumber: r.memberNumber, notifyReeder: tell }, rwDel, "");
         });
         var rm;

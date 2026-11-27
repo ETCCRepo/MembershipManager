@@ -1288,34 +1288,61 @@ function membership_reeder_pending($r) {
     return strtotime($r['statusChangedAt']) > strtotime($r['lastNotifiedAt']);
 }
 
-// $only = a member number: build just that member's entry, shown as opted out (used when an entry is deleted and Reeder
-// is told about it); pending status is ignored.
-function membership_reeder_lists($only = null) {
+// One member's entry in the email: name, number, what happened and when, then address / email / phone when known.
+function membership_reeder_line($name, $number, $what, $when, $m) {
+    $line = '  - ' . $name . ' (#' . $number . ') - ' . $what . ' ' . membership_report_date($when);
+    $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
+    if ($addr !== '') $line .= "\n      Address: " . $addr;
+    if (trim((string)($m['email'] ?? '')) !== '') $line .= "\n      Email: " . trim((string)$m['email']);
+    if (trim((string)($m['phone'] ?? '')) !== '') $line .= "\n      Phone: " . trim((string)$m['phone']);
+    return $line;
+}
+
+// Members deleted from the program whose opt-out Reeder has not been told about yet. The details are copied at delete time
+// (the entry itself is gone), and the record is cleared when the email to Reeder is sent.
+function membership_reeder_removed_file() { return membership_data_dir() . '/reeder-removed.json'; }
+
+function membership_reeder_removed_rows() {
+    $rows = membership_read_json(membership_reeder_removed_file(), []);
+    return is_array($rows) ? $rows : [];
+}
+
+function membership_reeder_queue_removed($memberNumber) {
+    $memberNumber = trim((string)$memberNumber);
+    $m = [];
+    foreach (membership_roster() as $x) { if ((string)($x['memberNumber'] ?? '') === $memberNumber) { $m = $x; break; } }
+    $entry = ['memberNumber' => $memberNumber, 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')), 'optedOutAt' => gmdate('c'),
+        'address' => $m['address'] ?? '', 'city' => $m['city'] ?? '', 'state' => $m['state'] ?? '', 'zip' => $m['zip'] ?? '',
+        'email' => $m['email'] ?? '', 'phone' => $m['phone'] ?? ''];
+    foreach (membership_reeder_rows() as $r) {
+        if ((string)$r['memberNumber'] === $memberNumber && !empty($r['optedOutAt'])) $entry['optedOutAt'] = $r['optedOutAt'];
+    }
+    $file = membership_reeder_removed_file();
+    return membership_with_lock($file, function () use ($file, $entry) {
+        $rows = array_values(array_filter(membership_reeder_removed_rows(), function ($r) use ($entry) { return (string)$r['memberNumber'] !== $entry['memberNumber']; }));
+        $rows[] = $entry;
+        return membership_write_json($file, $rows) ? true : false;
+    });
+}
+
+function membership_reeder_lists() {
     $in = []; $out = [];
     $byNumber = [];
     foreach (membership_roster() as $m) { if (!empty($m['memberNumber'])) $byNumber[(string)$m['memberNumber']] = $m; }
     foreach (membership_reeder_list() as $r) {
-        if ($only !== null) {
-            if ((string)$r['memberNumber'] !== (string)$only) continue;
-            if (empty($r['optedOutAt'])) $r['optedOutAt'] = gmdate('c');
-        } elseif (!membership_reeder_pending($r)) continue;
+        if (!membership_reeder_pending($r)) continue;
         $m = $byNumber[(string)$r['memberNumber']] ?? [];
-        $line = '  - ' . $r['name'] . ' (#' . $r['memberNumber'] . ')';
-        $line .= !empty($r['optedOutAt']) ? ' - opted out ' . membership_report_date($r['optedOutAt']) : ' - opted in ' . membership_report_date($r['addedAt']);
-        $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
-        if ($addr !== '') $line .= "
-      Address: " . $addr;
-        if (trim((string)($m['email'] ?? '')) !== '') $line .= "
-      Email: " . trim((string)$m['email']);
-        if (trim((string)($m['phone'] ?? '')) !== '') $line .= "
-      Phone: " . trim((string)$m['phone']);
-        if (!empty($r['optedOutAt'])) $out[] = $line; else $in[] = $line;
+        if (!empty($r['optedOutAt'])) $out[] = membership_reeder_line($r['name'], $r['memberNumber'], 'opted out', $r['optedOutAt'], $m);
+        else $in[] = membership_reeder_line($r['name'], $r['memberNumber'], 'opted in', $r['addedAt'], $m);
+    }
+    foreach (membership_reeder_removed_rows() as $r) {
+        $out[] = membership_reeder_line($r['name'] ?: ('Member #' . $r['memberNumber']), $r['memberNumber'], 'opted out (deleted from the program)', $r['optedOutAt'], $r);
     }
     return [$in, $out];
 }
 
-function membership_reeder_digest($set, $only = null) {
-    list($in, $out) = membership_reeder_lists($only);
+function membership_reeder_digest($set) {
+    list($in, $out) = membership_reeder_lists();
     $inText = $in ? implode("\n", $in) : '  (none)';
     $outText = $out ? implode("\n", $out) : '  (none)';
     $body = (string)$set['body'];
@@ -1370,7 +1397,8 @@ function membership_reeder_send_pending() {
         if ($set['toEmail'] === '') return 'Enter the Reeder email address and save it first.';
         $pending = [];
         foreach (membership_reeder_list() as $r) { if (membership_reeder_pending($r)) $pending[] = (string)$r['memberNumber']; }
-        if (!$pending) return 'No status changes are waiting to be reported to Reeder.';
+        $removed = membership_reeder_removed_rows();
+        if (!$pending && !$removed) return 'No status changes are waiting to be reported to Reeder.';
         list($subject, $text) = membership_reeder_digest($set);
         $sent = membership_send_mail($set['toEmail'], $subject, $text);
         if ($sent !== true) return 'The email could not be sent.';
@@ -1381,23 +1409,13 @@ function membership_reeder_send_pending() {
             unset($r);
             return membership_write_json($file, $rows) ? true : false;
         });
-        return count($pending);
+        if ($removed) {
+            $rf = membership_reeder_removed_file();
+            membership_with_lock($rf, function () use ($rf) { return membership_write_json($rf, []) ? true : false; });
+        }
+        return count($pending) + count($removed);
     } catch (Throwable $e) {
         return 'The email could not be sent.';
-    }
-}
-
-// Tells Reeder right now that one member has opted out (sent before their entry is deleted, so the entry is not lost
-// without Reeder knowing). Returns true or an error string.
-function membership_reeder_send_optout($memberNumber) {
-    try {
-        require_once __DIR__ . '/mailer.php';
-        $set = membership_reeder_settings();
-        if ($set['toEmail'] === '') return 'Enter the Reeder email address and save it first.';
-        list($subject, $text) = membership_reeder_digest($set, $memberNumber);
-        return membership_send_mail($set['toEmail'], $subject, $text) === true ? true : 'The email to Reeder could not be sent.';
-    } catch (Throwable $e) {
-        return 'The email to Reeder could not be sent.';
     }
 }
 

@@ -32,7 +32,7 @@ function dev_status() {
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $out['accessReport'] = membership_access_report();
     $out['emailLog'] = membership_email_log_list();
-    $out['reeder'] = ['members' => membership_reeder_list(), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
+    $out['reeder'] = ['members' => membership_reeder_list(), 'queuedRemovals' => array_map(function ($r) { return $r['name'] ?: ('Member #' . $r['memberNumber']); }, membership_reeder_removed_rows()), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
     $out['system'] = [
@@ -151,13 +151,12 @@ if ($action === 'reeder_member_delete') {
     $mn = trim((string)($body['memberNumber'] ?? ''));
     $told = false;
     if (!empty($body['notifyReeder'])) {
-        // Tell Reeder first; if that fails the entry is kept so nothing is lost silently.
-        $sent = membership_reeder_send_optout($mn);
-        if ($sent !== true) dev_out(422, ['ok' => false, 'error' => (string)$sent . ' The entry was not deleted.']);
+        // Reeder is told in the next email sent to Reeder, not now: keep a copy of the member's details until then.
+        if (!membership_reeder_queue_removed($mn)) dev_out(500, ['ok' => false, 'error' => 'Could not queue the notice to Reeder. The entry was not deleted.']);
         $told = true;
     }
     if ($mn === '' || !membership_reeder_delete($mn)) dev_out(500, ['ok' => false, 'error' => 'Could not delete that entry.']);
-    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.' . ($told ? ' Reeder was emailed that the member opted out.' : '')]));
+    dev_out(200, array_merge(dev_status(), ['message' => 'Entry deleted from the Reeder Rewards.' . ($told ? ' Reeder will be told the member opted out in the next email sent to Reeder.' : '')]));
 }
 
 if ($action === 'reeder_settings_save') {
@@ -170,7 +169,7 @@ if ($action === 'reeder_test') {
     // Sends the summary email (every member who has opted in or out, filled into the template) to the admin mailbox
     // only -- never to Reeder -- so the wording and lists can be checked.
     $pending = array_filter(membership_reeder_list(), 'membership_reeder_pending');
-    if (!$pending) dev_out(422, ['ok' => false, 'error' => 'No status changes are waiting to be reported to Reeder (every change has already been sent).']);
+    if (!$pending && !membership_reeder_removed_rows()) dev_out(422, ['ok' => false, 'error' => 'No status changes are waiting to be reported to Reeder (every change has already been sent).']);
     list($subject, $text) = membership_reeder_digest(membership_reeder_settings());
     $r = membership_send_mail(membership_mail_recipient(), $subject, $text);
     if ($r !== true) dev_out(500, ['ok' => false, 'error' => 'The test email could not be sent.']);
