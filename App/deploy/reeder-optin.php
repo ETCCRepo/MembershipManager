@@ -38,6 +38,22 @@ function reeder_optin_parse($token) {
     return [$f[0], array_values(array_filter(explode(',', $f[1]), 'strlen'))];
 }
 
+// The ETCC members page can link here with ?member=NUMBER (and &k=KEY when $REEDER_LINK_KEY is set in secrets.php, which
+// keeps the link usable only from that members-only page). The member's details are then shown and the email field is not
+// needed. This only identifies who the form is FOR; the change is still applied only after the emailed confirmation.
+$linkMember = null;
+$linkKey = (string)($_REQUEST['k'] ?? '');
+$reqMember = trim((string)($_REQUEST['member'] ?? ''));
+if ($reqMember !== '' && (empty($REEDER_LINK_KEY) || hash_equals((string)$REEDER_LINK_KEY, $linkKey))) {
+    foreach (membership_roster() as $m) { if ((string)($m['memberNumber'] ?? '') === $reqMember) { $linkMember = $m; break; } }
+}
+function reeder_optin_card($m, $h) {
+    $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
+    return '<div style="background:#f6f7f9;border:1px solid #e3e6ea;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.5">' .
+        '<b>' . $h(trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? ''))) . '</b><br>' .
+        ($addr !== '' ? $h($addr) . '<br>' : '') . $h($m['email'] ?? '') . '</div>';
+}
+
 $html = '';
 $token = (string)($_GET['t'] ?? $_POST['t'] ?? '');
 
@@ -60,10 +76,7 @@ if ($token !== '') {
         foreach ($parsed[1] as $n) {
             $m = $byNumber[(string)$n] ?? null;
             if (!$m) continue;
-            $addr = trim(trim((string)($m['address'] ?? '')) . ', ' . trim((string)($m['city'] ?? '')) . ', ' . trim(trim((string)($m['state'] ?? '')) . ' ' . trim((string)($m['zip'] ?? ''))), ' ,');
-            $who .= '<div style="background:#f6f7f9;border:1px solid #e3e6ea;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.5">' .
-                '<b>' . $h(trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? ''))) . '</b><br>' .
-                ($addr !== '' ? $h($addr) . '<br>' : '') . $h($m['email'] ?? '') . '</div>';
+            $who .= reeder_optin_card($m, $h);
         }
         $html = '<form method="post"><input type="hidden" name="t" value="' . $h($token) . '">' . $who .
             '<p style="text-align:center">Confirm that you want to <b>' . ($parsed[0] === 'in' ? 'opt in to' : 'opt out of') . '</b> the Reeder Rewards.</p>' .
@@ -74,7 +87,7 @@ if ($token !== '') {
     $sent = false;
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $wait = membership_login_lockout_remaining('optin:' . $ip);
-        $email = trim((string)($_POST['email'] ?? ''));
+        $email = $linkMember ? trim((string)($linkMember['email'] ?? '')) : trim((string)($_POST['email'] ?? ''));
         $action = (string)($_POST['action'] ?? '');
         if ($wait > 0) {
             $errors[] = 'Too many attempts from this connection. Try again in ' . (int)ceil($wait / 60) . ' minute(s).';
@@ -83,7 +96,7 @@ if ($token !== '') {
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $errors[] = 'Enter a valid email address.';
         } else {
-            $members = membership_members_by_email($email);
+            $members = $linkMember ? [$linkMember] : membership_members_by_email($email);
             membership_login_record('optin:' . $ip, count($members) > 0);
             if ($members) {
                 $numbers = [];
@@ -114,7 +127,9 @@ if ($token !== '') {
     } else {
         if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
         $html .= '<form method="post">' .
-            '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>' .
+            ($linkMember
+                ? reeder_optin_card($linkMember, $h) . '<input type="hidden" name="member" value="' . $h($reqMember) . '"><input type="hidden" name="k" value="' . $h($linkKey) . '">'
+                : '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>') .
             '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards</label><br>' .
             '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards</label></div>' .
             '<button type="submit" class="btn">Save</button>' .

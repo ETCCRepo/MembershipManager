@@ -22,3 +22,8 @@ $SMTP_FROM = 'replace-with-real-mailbox@etccapps.com';
 // Put the SAME value in each other site's secrets.php under the same name. Changing it here breaks every other
 // site's calls until they are updated too.
 // $SSO_SHARED_KEY = '';
+
+// $REEDER_LINK_KEY: optional. When set, reeder-optin.php?member=NUMBER only recognises the member if the link also
+// carries &k=THIS_KEY. Put the full link (with the key) only on the members-only ETCC page, so the public cannot look
+// up members by number. Leave unset to accept ?member=NUMBER alone.
+// $REEDER_LINK_KEY = '';
