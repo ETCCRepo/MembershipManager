@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-11-27 — Reeder Rewards: public opt-in/opt-out page with email confirmation, summary email to Reeder with a status-changed flag, monthly automatic send via a cron job with run history; checkpoint v2026.11.27.18 (pushed `c8e635d`)
+**Last updated:** 2026-11-28 — Reeder email summary line and subject, Admin menu and Dashboard reorganized, version format now date and time; checkpoint v2026.11.28.05.20 (pushed `31bff49`)
 
 ## What this is
 
@@ -22,6 +22,17 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-11-28 — Reeder email wording, Admin menu and Dashboard reorganized, new version format (checkpoint v2026.11.28.05.20, pushed `31bff49`)
+- **State at wrap-up:** live build = **v2026.11.28.05.20** = commit `31bff49`; no undeployed or uncommitted code (this status update is documentation only). 81 Node tests pass; `App/deploy/lib.php` passed `php -l` (PHP is available here at `C:\tools\php85`); the PHP was not executed locally. Deploys had no FTP failures and the site returned HTTP 200. **None of today's UI changes were viewed in a browser by me**, and no test email was sent after the email change. The untracked `Documentation/` folder was left alone.
+- **Reeder summary email** (`lib.php`): when both lists are empty, "There were no opt-in or opt-out changes since the last update." is now the FIRST line (`membership_reeder_digest`, `array_unshift`); with changes there is no summary line. Default subject is **"Reeder Reward Program Monthly Updates"**: `membership_reeder_settings()` substitutes it when the saved subject is empty or matches "has opted-in" / "signed in" (leftovers of the per-sign-in email). A custom subject containing those phrases will therefore be replaced.
+- **Admin menu** (`app.js` `buildDeveloperView`): sections are collected in `adminSec` and appended under group headings (`.dev-group`): Membership data (Import ClubExpress, Data Import, Renewal dates); Members and programs (Access Control, Reeder Rewards); Email (Email log, Recovery email); Passwords and system (website password, Admin password, System check). All sections share max width 1500px. A new Admin section must be added to one of these groups or it will not appear.
+- **Dashboard** (`buildDashboardView`, `styles.css`): cards in two labelled groups ("Membership and growth": Membership, New this month so far, New last month; "Renewals": Renewed, Left to renew, Expired) with "Figures are members / households." when Show = Both; Renewed note reads "... or later · includes N new since ..."; charts two to a row (`.chart-grid.two`, one column under 900px): new members, new households, households by type, total over time; bulk-load dates inside the 12 months are named under the new-members chart; "About these numbers" moved to the bottom. Why Nov/Dec 2025 show empty was not confirmed.
+- **Import status line** (`importInfo()`): right-aligned on its own line under the tabs: "Data last changed <date> · <file> · last checked <date>". Putting it in the tab bar was tried first and wrapped the tab names, so do not move it back. The first date only moves when an export differs (`skipIfUnchanged` in `members-sync.php`); an older date with a recent "last checked" is normal.
+- **Version format changed** (owner request): footer shows only `vYYYY.MM.DD.HH.MM` (Eastern, 24h); the "Built ..." text and the daily counter are gone. `version.json` = {version, lastBuilt}; `MEMBERSHIP_VERSION` override must use the new format. `App/deploy/README.md` updated. The `/ETCCMMCheckpoint` skill text still describes the old `YYYY.MM.DD.NN` format.
+- **Push:** `git push` returned 403 (stored login `BWERepo`). With the owner's explicit OK, pushed once using the `ETCCRepo` token from `gh` (`gh auth token --user ETCCRepo` passed as a one-off header via `GIT_CONFIG_*` env vars; nothing saved). `BWERepo` remains active, so ask again before reusing this.
+- **Lesson:** inline Node edit scripts written through a shell heredoc can lose backslashes (`\n`, `\d` broke `build.js` before it was fixed); use the Edit tool. Filtering CSS by line also removed a media query once (restored in the next build).
+- **Open / next:** view the live Admin menu, Dashboard and footer; send "Send test to me" to check the new email; update the checkpoint skill's version wording; Reeder items from 2026-11-27 below were not revisited.
 
 ### 2026-11-27 — Reeder Rewards: public opt-in form, summary email, monthly automatic send (checkpoint v2026.11.27.18, pushed `c8e635d`)
 - **State at wrap-up:** everything below is built, deployed (build 2026.11.27.18) and pushed. 81 Node tests pass; PHP is never run locally (syntax-checked with the php-parser scratch tool + `test/php-undefined-check.js`, part of `npm test`). **Nothing has ever been emailed to Reeder** and **the cron job has not run on the server yet**; the owner exercised the opt-in page and the Admin panel and sent screenshots. The program is now called **"Reeder Rewards"** everywhere (was "Reeder Reward Program").
@@ -175,7 +186,7 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 
 ## Known issues / open items
 
-- **Push only when the owner says so** (last push: `57e9d10`, v2026.11.26.43, which is also the live build). Needs `App/deploy/.ftp-credentials` and a hand-uploaded `secrets.php`; confirm the FTP account's remote folder is the app folder.
+- **Push only when the owner says so** (last code push: `31bff49`, v2026.11.28.05.20, which is also the live build). Pushes 403 while the active GitHub login is `BWERepo` (see 2026-11-28). Needs `App/deploy/.ftp-credentials` and a hand-uploaded `secrets.php`; confirm the FTP account's remote folder is the app folder.
 - **Developer menu / recovery / mailer are undeployed and untested end to end**: configure `$SMTP` in the server's `secrets.php`, deploy, then try Developer unlock, both password changes, and `recover.php` (email and FTP paths).
 - **PHP is unexecuted.** `php` is not installed here, so `lib.php`, `members-import.php`, `index.php` have only been reviewed, not run. Install PHP (or test on the server) and do an end-to-end import before relying on them: login → import → reload → snapshot appears → rejected-rows download.
 - Browser-pane checks used synthetic data and a static preview; the real import POST path (CSRF header, JSON size, `members-data.json` write) is unexercised.
