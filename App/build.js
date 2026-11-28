@@ -24,38 +24,19 @@ var scripts = [
   read("src/app.js")
 ].map(safeJs);
 
-// Version: YYYY.MM.DD.NN - the build date (America/New_York) plus a two-digit counter that goes up on
-// every build and restarts at 01 each day, stamped into the footer. version.json remembers the last one.
-// MEMBERSHIP_VERSION=2026.10.19.05 uses exactly that version for one build (the counter continues from
-// it); MEMBERSHIP_NO_BUMP=1 builds without recording a version (previews).
+// Version: YYYY.MM.DD.HH.MM - the build date and 24-hour time (America/New_York), stamped into the footer.
+// version.json remembers the last one. MEMBERSHIP_VERSION=2026.10.19.14.05 uses exactly that version for one
+// build; MEMBERSHIP_NO_BUMP=1 builds without recording a version (previews).
 var VERSION_PATH = path.join(HERE, "version.json");
 var builtAt = new Date();
-var todayStamp = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(builtAt).replace(/-/g, ".");
-var last = { date: "", n: 0 };
-if (fs.existsSync(VERSION_PATH)) {
-  try {
-    var saved = JSON.parse(fs.readFileSync(VERSION_PATH, "utf8"));
-    if (saved && /^\d{4}\.\d{2}\.\d{2}$/.test(saved.date || "") && saved.n > 0) last = { date: saved.date, n: saved.n };
-  } catch (e) { /* unreadable or the old major.minor format: start today at 01 */ }
-}
+var parts = {};
+new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+  .formatToParts(builtAt).forEach(function (p) { parts[p.type] = p.value; });
 var override = (process.env.MEMBERSHIP_VERSION || "").trim();
-var next;
-if (override) {
-  var om = override.match(/^(\d{4}\.\d{2}\.\d{2})\.(\d{2})$/);
-  if (!om) throw new Error('MEMBERSHIP_VERSION must look like "2026.10.19.05" (got "' + override + '").');
-  next = { date: om[1], n: Number(om[2]) };
-} else {
-  next = { date: todayStamp, n: last.date === todayStamp ? last.n + 1 : 1 };
-}
-var versionString = next.date + "." + (next.n < 10 ? "0" : "") + next.n;
+if (override && !/^\d{4}(\.\d{2}){4}$/.test(override)) throw new Error('MEMBERSHIP_VERSION must look like "2026.10.19.14.05" (got "' + override + '").');
+var versionString = override || [parts.year, parts.month, parts.day, parts.hour, parts.minute].join(".");
 if (!process.env.MEMBERSHIP_NO_BUMP) {
-  fs.writeFileSync(VERSION_PATH, JSON.stringify({ date: next.date, n: next.n, lastBuilt: builtAt.toISOString() }, null, 2) + "\n");
-}
-
-function fmtDateTime(d) {
-  function p(n) { return (n < 10 ? "0" : "") + n; }
-  var h = d.getHours(), ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
-  return p(d.getMonth() + 1) + "/" + p(d.getDate()) + "/" + d.getFullYear() + " " + p(h) + ":" + p(d.getMinutes()) + " " + ap;
+  fs.writeFileSync(VERSION_PATH, JSON.stringify({ version: versionString, lastBuilt: builtAt.toISOString() }, null, 2) + "\n");
 }
 
 var html =
@@ -79,7 +60,7 @@ var html =
 '<div id="listHost"></div>\n' +
 '<div id="chartPageHost"></div>\n' +
 '<footer class="app-footer">\n' +
-'  <div class="footer-credit">v' + versionString + ' &middot; Built ' + fmtDateTime(builtAt) +
+'  <div class="footer-credit">v' + versionString +
 ' &middot; Website by <a href="https://businesswebexpress.com" target="_blank" rel="noopener">Business Web Express</a>' +
 ' &middot; &copy; 2026 East Tennessee Corvette Club &middot; Knoxville, TN &middot; <a href="mailto:etccwebsite.webmanager@gmail.com">etccwebsite.webmanager@gmail.com</a></div>\n' +
 '</footer>\n' +

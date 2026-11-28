@@ -335,8 +335,8 @@ checked by review only until PHP is installed and exercised on the server.
 
 ## Version number
 
-The footer shows `vYYYY.MM.DD.NN`: the build date (America/New_York) and a two-digit counter that goes up on every build and restarts at
-01 each day (remembered in `App/version.json`). `MEMBERSHIP_VERSION=2026.10.19.05 node build.js` forces a version for one build;
+The footer shows `vYYYY.MM.DD.HH.MM`: the build date and 24-hour time (America/New_York), remembered in `App/version.json`.
+`MEMBERSHIP_VERSION=2026.10.19.14.05 node build.js` forces a version for one build;
 `MEMBERSHIP_NO_BUMP=1` builds without recording one (previews).
 
 **Export statuses (changed 2026-10-24).** The daily export now asks ClubExpress for status ids 1,2,3 = Active, Expired, Dropped (`MEMBERSHIP_STATUS_IDS` overrides).
