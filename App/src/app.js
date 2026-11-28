@@ -431,7 +431,13 @@
     if (sy.ok === false || stale) {
       return { bad: true, text: (sy.ok === false && sy.message ? sy.message : "The automatic data import has not run successfully in over a day") + (last ? " · last success " + fmtDateTime(sy.lastSuccessAt) : " · it has not succeeded yet") };
     }
-    return { bad: false, text: "data import " + (sy.changed ? "updated " : "checked ") + fmtDateTime(sy.lastSuccessAt) };
+    return { bad: false, text: "last checked " + fmtDateTime(sy.lastSuccessAt) };
+  }
+
+  function importInfo() {
+    if (!state.importedAt) return "";
+    var src = state.importLog.length && state.importLog[0].sourceFile ? " · " + state.importLog[0].sourceFile : "", sy = syncLine();
+    return "Data last changed " + fmtDateTime(state.importedAt) + src + (sy && !sy.bad ? " · " + sy.text : "");
   }
 
   function buildDashboardView() {
@@ -440,9 +446,8 @@
     // The dashboard is the whole-club overview: it ignores the Members filters (roles excluded).
     var t = today(), pool = R.pool(state.members, { status: ["Active"] }), suspect = R.suspectJoinDates(state.members);
     var active = pool.filter(R.isActive);
-    var src = state.importLog.length && state.importLog[0].sourceFile ? " · " + state.importLog[0].sourceFile : "";
     var sy = syncLine();
-    if (state.importedAt) view.appendChild(el("div", { class: "loadedinfo", text: "Last import " + fmtDateTime(state.importedAt) + src + (sy && !sy.bad ? " · " + sy.text : "") }));
+    if (importInfo()) view.appendChild(el("div", { class: "loadedinfo dash-status", text: importInfo() }));
     if (sy && sy.bad) view.appendChild(el("div", { class: "errors", text: sy.text }));
 
     // Five cards: where we are, what's new, and the renewal picture.
@@ -461,31 +466,37 @@
     var autoNew = pool.filter(function (m) { return m.joinDate && m.joinDate > rc.cutoff && m.joinDate <= t; });
     var renewedAll = rr.renewed.concat(autoNew.filter(function (m) { return rr.renewed.indexOf(m) === -1; }))
       .sort(function (x, y) { return (x.joinDate || "") < (y.joinDate || "") ? -1 : (x.joinDate || "") > (y.joinDate || "") ? 1 : memberLine(x).localeCompare(memberLine(y)); });
-    var grid = el("div", { class: "kpi-grid" });
-    grid.appendChild(kpi("Membership", mmhh(active), viewWord() + " today", function () { openList("Membership (active members)", active); }));
-    grid.appendChild(kpi("New last month", mmhh(n1.list), n1.p.label + " · 3 months " + mmhh(n3.list) + " · year " + mmhh(n12.list), function () { openList("New members — last month", n1.list, n1.p.label); }));
-    grid.appendChild(kpi("New this month so far", mmhh(nNow), mNow.start <= t ? L.formatDate(mNow.start) + " to today · meeting " + L.formatDate(mNow.end) : "month begins " + L.formatDate(mNow.start), function () { openList("New members — this month so far", nNow, mNow.start <= t ? L.formatDate(mNow.start) + " to today" : ""); }));
-    grid.appendChild(kpi("Renewed", mmhh(renewedAll), "expire " + tgt + " or later, plus " + mmhh(autoNew) + " new since " + L.formatDate(rc.cutoff), function () { openList("Renewed — expire " + tgt + " or later, or joined after " + L.formatDate(rc.cutoff), renewedAll); }));
+    var growth = el("div", { class: "kpi-grid" }), grid = el("div", { class: "kpi-grid" });
+    growth.appendChild(kpi("Membership", mmhh(active), "today", function () { openList("Membership (active members)", active); }));
+    growth.appendChild(kpi("New this month so far", mmhh(nNow), mNow.start <= t ? L.formatDate(mNow.start) + " to today · meeting " + L.formatDate(mNow.end) : "month begins " + L.formatDate(mNow.start), function () { openList("New members — this month so far", nNow, mNow.start <= t ? L.formatDate(mNow.start) + " to today" : ""); }));
+    growth.appendChild(kpi("New last month", mmhh(n1.list), n1.p.label + " · 3 months " + mmhh(n3.list) + " · year " + mmhh(n12.list), function () { openList("New members — last month", n1.list, n1.p.label); }));
+    grid.appendChild(kpi("Renewed", mmhh(renewedAll), "expire " + tgt + " or later · includes " + mmhh(autoNew) + " new since " + L.formatDate(rc.cutoff), function () { openList("Renewed — expire " + tgt + " or later, or joined after " + L.formatDate(rc.cutoff), renewedAll); }));
     grid.appendChild(kpi("Left to renew", mmhh(rr.left), windowText(rw, t), function () { openList("Left to renew — expire before " + tgt, rr.left); }));
     grid.appendChild(kpi("Expired", mmhh(rs.expired), "past expiration date", function () { openList("Expired — expiration date before today", rs.expired); }));
-    view.appendChild(grid);
-    view.appendChild(caveats(pool));
+    if (state.view === "both") view.appendChild(el("div", { class: "hint kpi-key", text: "Figures are members / households." }));
+    view.appendChild(el("div", { class: "kpi-groups" }, [["Membership and growth", growth], ["Renewals", grid]].map(function (g) {
+      return el("div", {}, [el("h3", { class: "kpi-group", text: g[0] }), g[1]]);
+    })));
 
-    // Four charts at most (each opens a full page).
+    // Four charts at most (each opens a full page), two to a row: growth first, then makeup and totals.
     var p12 = R.period("12m", t, "rolling");
     var vH = state.view === "households", vM = state.view === "members", noun = viewNoun();
     var months = vH ? R.householdsMonthly(pool, p12.start, p12.end, suspect) : chartRows(R.monthlyNew(pool, p12.start, p12.end, suspect));
-    var charts = el("div", { class: "chart-grid" });
+    var charts = el("div", { class: "chart-grid two" });
+    // Name any bulk-load dates inside the 12 months, so an empty month is not read as "nobody joined".
+    var bulkDates = Object.keys(suspect).filter(function (d) { return d >= p12.start && d <= p12.end; }).sort().map(function (d) { return L.formatDate(d); });
+    var bulkNote = bulkDates.length ? " Left out as bulk-load dates: " + bulkDates.join(", ") + "." : "";
     charts.appendChild(chartPanel("New " + noun + " by month (last 12 months)", C.bar(months, {
       ariaLabel: "New " + noun + " by month", onSelect: function (d) { openList("New members — " + d.label, d.members); }
-    }), vH ? "Each couple member counts as half a household." : "Click a bar to see who joined. Bulk-load join dates are left out.", function () { openChartPage(vH ? "hnew" : "new"); }));
-    if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
-      "Households = single members + couple members ÷ 2.", function () { openChartPage("htype"); }));
+    }), (vH ? "Each couple member counts as half a household." : "Click a bar to see who joined.") + bulkNote, function () { openChartPage(vH ? "hnew" : "new"); }));
     if (state.view === "both") charts.appendChild(chartPanel("New households by month (last 12 months)", C.bar(R.householdsMonthly(pool, p12.start, p12.end, suspect), { ariaLabel: "New households by month", onSelect: function (d) { openList("New members — " + d.label, d.members); } }),
       "Each couple member counts as half a household.", function () { openChartPage("hnew"); }));
+    if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
+      "Households = single members + couple members ÷ 2.", function () { openChartPage("htype"); }));
     charts.appendChild(chartPanel(vH ? "Total households over time" : "Total membership over time", totalsNode(totalsData("12m", active), state.view, 260),
       "Today's " + viewNoun() + " by recorded join date. Click for all periods.", function () { openChartPage("tot"); }));
     view.appendChild(charts);
+    view.appendChild(caveats(pool));
     return view;
   }
 
@@ -1366,13 +1377,14 @@
     lock.addEventListener("click", function () { devApi("lock").then(function (j) { applyDev(j); }); });
     view.appendChild(el("div", { class: "toolbar" }, [lock]));
 
+    var adminSec = {};
     var n1 = passwordField("New website password", "new-password"), n2 = passwordField("Confirm new website password", "new-password");
-    view.appendChild(passwordForm("Change website login password",
+    adminSec.sitePw = (passwordForm("Change website login password",
       "The password everyone uses to open this site. Changing it signs out all other browsers immediately. At least " + MIN_PASSWORD + " characters.",
       [n1, n2], "change_site_password", function () { return { newPassword: n1.input.value }; }, "Change website password"));
 
     var d1 = passwordField("New Admin password", "new-password"), d2 = passwordField("Confirm new Admin password", "new-password");
-    view.appendChild(passwordForm("Change Admin password",
+    adminSec.adminPw = (passwordForm("Change Admin password",
       "The password for this Admin area; it also opens the website once it has been changed. At least " + MIN_PASSWORD + " characters.",
       [d1, d2], "change_dev_password", function () { return { newPassword: d1.input.value }; }, "Change Admin password"));
 
@@ -1434,11 +1446,11 @@
         } else { rMsg.className = "errors"; rMsg.textContent = (j && j.error) || "Could not save."; if (j && j.httpStatus === 403) { state.dev.unlocked = false; renderViews(); } }
       }).catch(function () { rSave.disabled = false; rMsg.className = "errors"; rMsg.textContent = "Could not reach the server. Nothing was changed."; });
     });
-    view.appendChild(makeCollapsible(rForm, "dev:renewal"));
+    adminSec.renewal = makeCollapsible(rForm, "dev:renewal");
     rPreview();
 
     // Import members (moved here from its own tab): file -> preview -> confirm, plus the import history.
-    view.appendChild(buildImportView());
+    adminSec.importMembers = buildImportView();
 
     // Recovery email: how "Forgot password" links are delivered, with a safe way to test it.
     var mail = state.dev.mail || {};
@@ -1458,7 +1470,7 @@
     });
     mailBox.appendChild(el("div", { class: "toolbar" }, [testBtn]));
     mailBox.appendChild(mailMsg);
-    view.appendChild(makeCollapsible(mailBox, "dev:mail"));
+    adminSec.mail = makeCollapsible(mailBox, "dev:mail");
 
     // Daily sync: a token for the scheduled task on the club's computer, plus the last run's result.
     var sy = state.dev.sync || state.sync || {};
@@ -1565,7 +1577,7 @@
         }))
       ]), "syncLog")]));
     }
-    view.appendChild(makeCollapsible(syBox, "dev:sync"));
+    adminSec.sync = makeCollapsible(syBox, "dev:sync");
 
     // Member access links: a named, revocable "?access=TOKEN" link that signs someone straight in at the normal
     // (non-Developer) level, for a member already identified elsewhere (e.g. logged into the club's ClubExpress
@@ -1726,7 +1738,7 @@
       pmBox.appendChild(sec);
     });
     acBox.appendChild(pmBox);
-    view.appendChild(makeCollapsible(acBox, "dev:access-control"));
+    adminSec.access = makeCollapsible(acBox, "dev:access-control");
 
     // Reeder Rewards: members who opted in, plus the email Reeder Chevrolet gets when one of them signs in
     // through their own access link / remembered browser (a shared-password sign-in does not say who it was).
@@ -1889,7 +1901,7 @@
     });
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSearch]));
     rwBox.appendChild(rwResults);
-    view.appendChild(makeCollapsible(rwBox, "dev:reeder"));
+    adminSec.reeder = makeCollapsible(rwBox, "dev:reeder");
 
     // Email log: every email the website sent (or failed to send), newest first. View opens the full message; Delete
     // removes just that entry. Secret links inside a message are hidden in the stored copy.
@@ -1945,9 +1957,17 @@
           .concat([el("td", { class: "actions-cell" }, [view, " ", del])]));
       }))
     ]), "email-log")]));
-    view.appendChild(makeCollapsible(elBox, "dev:emaillog"));
+    adminSec.emaillog = makeCollapsible(elBox, "dev:emaillog");
 
-    view.appendChild(makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system"));
+    adminSec.system = makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system");
+    // The sections are shown grouped by job, not in the order they are built above.
+    [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.renewal]],
+      ["Members and programs", [adminSec.access, adminSec.reeder]],
+      ["Email", [adminSec.emaillog, adminSec.mail]],
+      ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {
+      view.appendChild(el("h3", { class: "dev-group", text: g[0] }));
+      g[1].forEach(function (panel) { view.appendChild(panel); });
+    });
     setTimeout(renderSystemCheck, 0);
     return view;
   }

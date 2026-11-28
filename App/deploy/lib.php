@@ -1174,6 +1174,9 @@ function membership_reeder_settings_file() { return membership_data_dir() . '/re
 function membership_reeder_settings() {
     $d = membership_read_json(membership_reeder_settings_file(), []);
     if (!is_array($d)) $d = [];
+    // The summary email's subject. A saved subject left over from the old one-member-per-sign-in email is replaced.
+    $subject = (string)($d['subject'] ?? '');
+    if ($subject === '' || preg_match('/has\s+opted[- ]?in|signed\s+in/i', $subject)) $subject = 'Reeder Reward Program Monthly Updates';
     return [
         'toEmail' => (string)($d['toEmail'] ?? ''),
         // Automatic monthly send: day of the month (1-28), 0 = off. lastScheduledMonth is 'YYYY-MM' of the last run that was
@@ -1181,7 +1184,7 @@ function membership_reeder_settings() {
         'scheduleDay' => (int)($d['scheduleDay'] ?? 0),
         'lastScheduledMonth' => (string)($d['lastScheduledMonth'] ?? ''),
         'lastScheduledRun' => is_array($d['lastScheduledRun'] ?? null) ? $d['lastScheduledRun'] : null,
-        'subject' => (string)($d['subject'] ?? 'Reeder Rewards: {{fullName}} signed in'),
+        'subject' => $subject,
         'body' => (string)($d['body'] ?? "A Reeder Rewards member signed in to the ETCC Membership Manager.\n\n" .
             "Name: {{fullName}}\nMember #: {{memberNumber}}\nEmail: {{email}}\nPhone: {{phone}}\n" .
             "Address: {{address}}, {{city}}, {{state}} {{zip}}\nCorvette: {{year}} {{model}} ({{color}})\n" .
@@ -1371,7 +1374,7 @@ function membership_reeder_digest($set) {
     }
     if (!$doneIn) { $res[] = ''; $res[] = 'Opted in:'; $res[] = $inText; }
     if (!$doneOut) { $res[] = ''; $res[] = 'Opted out:'; $res[] = $outText; }
-    if (!$in && !$out) { $res[] = ''; $res[] = 'There were no opt-in or opt-out changes since the last update.'; }
+    if (!$in && !$out) array_unshift($res, 'There were no opt-in or opt-out changes since the last update.', '');
     $names = [];
     foreach (membership_reeder_list() as $r) $names[] = $r['name'];
     $when = date('n/j/Y g:i A T');

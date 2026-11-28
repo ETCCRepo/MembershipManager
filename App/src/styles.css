@@ -331,3 +331,16 @@ body.report-open .modal-backdrop.top { z-index: 430; }
 .permission-section .permission-section h4 { font-size: 13px; color: var(--muted, #5a6472); }
 .pw-form.wide.xwide { max-width: 1500px; }
 table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px; line-height: 2.2; }
+
+/* Admin menu: group headings, and every section the same width */
+.dev-view .panel.collapsible, .dev-view .dev-group { max-width: 1500px; }
+.dev-view .dev-group { margin: 22px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+
+/* Dashboard: import status on its own line, cards in two labelled groups, charts two to a row */
+.kpi-key { margin: 0 0 4px; }
+.kpi-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); gap: 0 24px; }
+.kpi-groups > div { min-width: 0; }
+.kpi-group { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.chart-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
+.loadedinfo.dash-status { text-align: right; margin: -2px 0 6px; }
+@media (max-width: 900px) { .chart-grid.two { grid-template-columns: minmax(0, 1fr); } }
