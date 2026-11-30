@@ -353,7 +353,7 @@
     Object.keys(suspect).forEach(function (d) {
       items.push(num(suspect[d]) + " members share the join date " + L.formatDate(d) + ". That looks like a ClubExpress data-load date rather than a real join day, so these members are left out of new-member counts and tenure.");
     });
-    items.unshift("Cards and charts show members/households (households = single members + couple members ÷ 2); the Show menu switches to just one. The dashboard always covers the whole club; filter by status, type or place on the Members tab. Times are " + R.TZ + "; today is " + L.formatDate(today()) + ".");
+    items.unshift("Cards and charts show members/households (a household = everyone sharing a primary member number, so singles and couples); the Show menu switches to just one. The dashboard always covers the whole club; filter by status, type or place on the Members tab. Times are " + R.TZ + "; today is " + L.formatDate(today()) + ".");
     var roles = state.members.filter(R.isRole).length;
     if (roles && !state.includeRoles) items.push(num(roles) + " role accounts (officer positions) are not counted as members.");
     items.push("This is a current roster. Members who left before the latest export are not in it, so totals over time come only from dated imports saved here (see the Total membership over time chart).");
@@ -495,7 +495,7 @@
     if (state.view === "both") charts.appendChild(chartPanel("New households by month (last 12 months)", C.bar(R.householdsMonthly(pool, p12.start, p12.end, suspect), { ariaLabel: "New households by month", onSelect: function (d) { openList("New members — " + d.label, d.members); } }),
       "A household is everyone who shares a primary member number.", function () { openChartPage("hnew"); }));
     if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
-      "Households = single members + couple members ÷ 2.", function () { openChartPage("htype"); }));
+      "A household is everyone who shares a primary member number.", function () { openChartPage("htype"); }));
     charts.appendChild(chartPanel(vH ? "Total households over time" : "Total membership over time", totalsNode(totalsData("12m", active), state.view, 260),
       "Today's " + viewNoun() + " by recorded join date. Click for all periods.", function () { openChartPage("tot"); }));
     view.appendChild(charts);
@@ -1016,9 +1016,9 @@
     });
     famList = famList.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
     if (rows.length) {
-      var famCard = oneLineCard(kpi("Households not logged in", num(R.householdTotal(famList)),
-        "neither member logged in · % of " + num(R.householdTotal(activeCouples)) + " active households (" + num(activeCouples.length) + " members)",
-        function () { openList("Households not logged in (neither member has logged in)", famList); }),
+      var famCard = oneLineCard(kpi("Couples not logged in", num(R.householdTotal(famList)),
+        "neither member logged in · % of " + num(R.householdTotal(activeCouples)) + " active couples (" + num(activeCouples.length) + " members)",
+        function () { openList("Couples not logged in (neither member has logged in)", famList); }),
         activeCouples.length ? pct(R.householdTotal(famList), R.householdTotal(activeCouples)) : "");
       famCard.style.flex = "0 1 auto"; famCard.style.width = "340px";
       view.querySelector(".kpi-grid").appendChild(famCard);
@@ -1140,7 +1140,7 @@
         grid.appendChild(kpi("Membership", snapVal, viewWord() + " · saved import " + L.formatDate(snapHit.date) + " (exact)"));
       } else {
         var hAt = R.householdBreakdown(atList);
-        grid.appendChild(kpi("Membership", mmhh(atList), viewWord() + " as of " + L.formatDate(effEnd) + (sel.inProgress ? " (today)" : " · estimate from join dates") + " · " + num(hAt.singleHouseholds) + " single + " + num(hAt.couples.length) + " couple members ÷ 2", function () { openList("Membership as of " + L.formatDate(effEnd), atList); }));
+        grid.appendChild(kpi("Membership", mmhh(atList), viewWord() + " as of " + L.formatDate(effEnd) + (sel.inProgress ? " (today)" : " · estimate from join dates") + " · households: " + num(hAt.singleHouseholds) + " single + " + num(hAt.coupleHouseholds) + " couples", function () { openList("Membership as of " + L.formatDate(effEnd), atList); }));
       }
       grid.appendChild(kpi("New " + viewWord(), mmhh(joined), viewWord() + " · " + L.formatDate(sel.start) + " to " + L.formatDate(effEnd), function () { openList(joinedTitle, joined); }));
       if (cmp) grid.appendChild(kpi("Vs previous month", mmhhDelta(joined, prevNm), mmhh(prevNm) + " new in " + L.formatDate(prev.start) + " to " + L.formatDate(prev.end) + (cmp.pct == null ? "" : " (" + (cmp.abs >= 0 ? "+" : "") + Math.round(cmp.pct * 10) / 10 + "%)"), function () { openList("New members in previous month", prevNm); }));
@@ -1423,7 +1423,7 @@
       el("div", { class: "panel explain" }, [intro]),
       el("div", { class: "panel chart-panel" }, [chart]),
       el("div", { class: "panel" }, [el("h3", { text: "Supporting table" }), el("div", { class: "tablewrap" }, [table]),
-        el("div", { class: "hint", text: "Click a row or bar for the members behind it. Cards and tables show members/households; households = single members + couple members ÷ 2." })])
+        el("div", { class: "hint", text: "Click a row or bar for the members behind it. Cards and tables show members/households; a household is everyone who shares a primary member number (a single member or a couple)." })])
     ]);
     host.appendChild(el("div", { class: "api-page", role: "dialog", "aria-modal": "true", "aria-label": title }, [head, el("div", { class: "api-page-body" }, [body])]));
   }
