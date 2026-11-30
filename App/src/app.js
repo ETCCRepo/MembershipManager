@@ -577,8 +577,7 @@
     [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
      ["Renewed during the renewal period", tm.during, "on time · % of members/families in the renewal pool", poolPct(tm.during)],
      ["Renewed late", tm.late, "the month after the renewal period · % of members/families in the renewal pool", poolPct(tm.late)],
-     ["Renewed after expiring", tm.expired, "two or more months after the renewal period · % of members/families in the renewal pool", poolPct(tm.expired)],
-     ["Never renewed", neverRenewed, "in the renewal pool with no renewal date on record · % of members/families in the renewal pool", poolPct(neverRenewed)]].forEach(function (c) {
+     ["Renewed after expiring", tm.expired, "two or more months after the renewal period · % of members/families in the renewal pool", poolPct(tm.expired)]].forEach(function (c) {
       var card = kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); });
       oneLineCard(card, c[3]);
       tgrid.appendChild(card);
@@ -590,9 +589,7 @@
       a.addEventListener("click", function () { openList(title, list); });
       return a;
     }
-    view.appendChild(el("div", { class: "toolbar no-print", style: "gap:.8rem;margin:.6rem 0 1rem" }, [
-      listLink("List of members who have renewed", "Renewed — expire " + L.formatDate(c.target) + " or later", rate.renewed, true),
-      listLink("List of members who have not renewed", "Not renewed — expire before " + L.formatDate(c.target), rate.left)]));
+    // (The "List of members who have renewed / not renewed" buttons were removed at the owner's request; the cards open those lists.)
     view.appendChild(el("div", { class: "hint", text: "Percent of members (people). The pool is everyone paid through " + L.formatDate(c.end) + " who joined on or before " + L.formatDate(c.cutoff) + "; role accounts and lifetime dates are left out. The dates are set in the menu → Admin → Renewal dates." }));
 
     var r1 = function (x) { return Math.round(x * 10) / 10; };
