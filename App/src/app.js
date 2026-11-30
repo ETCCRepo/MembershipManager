@@ -958,8 +958,12 @@
     }
     function exportCsv() { download("members-not-logged-in.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
-    if (rows.length) view.appendChild(el("div", { class: "kpi-grid" }, [
-      kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households (households matched to the roster by email)")]));
+    // Percentages are of today's active membership (members / households, as on the Dashboard's Membership card).
+    var activeNow = R.pool(state.members || [], { status: ["Active"] });
+    if (rows.length) view.appendChild(el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" }, [
+      oneLineCard(kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households · % of active members/households (households matched to the roster by email)"),
+        activeNow.length ? pct(rows.length, activeNow.length) + "/" + pct(hhCount, R.householdTotal(activeNow)) : "")]));
+    var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) nliCard.style.flex = "0 1 auto"; // a lone card: no wider than its number line
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
