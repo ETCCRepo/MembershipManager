@@ -564,7 +564,9 @@
         var v = card.querySelector(".kpi-value");
         v.appendChild(el("span", { text: " " + c[3], style: "margin-left:.4em" }));
         v.style.whiteSpace = "nowrap"; v.style.overflowWrap = "normal";
-        card.style.gridColumn = "span 2";
+        card.style.gridColumn = "span 2"; card.style.justifySelf = "start"; card.style.width = "max-content"; card.style.maxWidth = "100%";
+        // The card is as wide as the number line; the label and note wrap inside that width instead of widening it.
+        [".kpi-label", ".kpi-sub"].forEach(function (sel) { var e = card.querySelector(sel); if (e) { e.style.width = "0"; e.style.minWidth = "100%"; } });
       }
       tgrid.appendChild(card);
     });
