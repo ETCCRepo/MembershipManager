@@ -1009,7 +1009,9 @@
     var notIn = {};
     matched.forEach(function (m) { if (m) notIn[String(m.memberNumber)] = true; });
     var famMembers = {};
-    activeNow.forEach(function (m) { var k = String(m.household || m.memberNumber); (famMembers[k] = famMembers[k] || []).push(m); });
+    // Couple memberships only (singles have their own card): one per primary member number.
+    var activeCouples = activeNow.filter(R.isCouple);
+    activeCouples.forEach(function (m) { var k = String(m.household || m.memberNumber); (famMembers[k] = famMembers[k] || []).push(m); });
     var famList = [];
     Object.keys(famMembers).forEach(function (k) {
       var ms = famMembers[k];
@@ -1017,10 +1019,10 @@
     });
     famList = famList.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
     if (rows.length) {
-      var famCard = oneLineCard(kpi("Families not logged in", num(R.householdTotal(famList)),
-        "families · % of active families · a family where any member has logged in is left out",
-        function () { openList("Families not logged in (no member of the family has logged in)", famList); }),
-        activeNow.length ? pct(R.householdTotal(famList), R.householdTotal(activeNow)) : "");
+      var famCard = oneLineCard(kpi("Couples not logged in", num(R.householdTotal(famList)),
+        "couple memberships where neither member has logged in · % of active couple memberships",
+        function () { openList("Couples not logged in (neither member has logged in)", famList); }),
+        activeCouples.length ? pct(R.householdTotal(famList), R.householdTotal(activeCouples)) : "");
       famCard.style.flex = "0 1 auto";
       view.querySelector(".kpi-grid").appendChild(famCard);
     }
