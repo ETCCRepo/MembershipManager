@@ -477,7 +477,7 @@
     grid.appendChild(kpi("Left to renew", mmhh(rr.left), windowText(rw, t), function () { openList("Left to renew — expire before " + tgt, rr.left); }));
     grid.appendChild(kpi("Expired", mmhh(rs.expired), "past expiration date", function () { openList("Expired — expiration date before today", rs.expired); }));
     if (state.view === "both") view.appendChild(el("div", { class: "hint kpi-key", text: "Figures are members / households." }));
-    view.appendChild(el("div", { class: "kpi-groups" }, [["Membership and growth", growth], ["Renewals", grid]].map(function (g) {
+    view.appendChild(el("div", { class: "kpi-groups" }, [["Membership and growth", growth]].map(function (g) {
       return el("div", {}, [el("h3", { class: "kpi-group", text: g[0] }), g[1]]);
     })));
 
