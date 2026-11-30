@@ -553,7 +553,7 @@
     // When active members last renewed, relative to the renewal period (from the roster's last renewal date).
     var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; });
     var tgrid = el("div", { class: "kpi-grid" });
-    [["Renewed before the renewal period", tm.early, "renewed early"],
+    [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
      ["Renewed during the renewal period", tm.during, "on time"],
      ["Renewed late", tm.late, "the month after the renewal period"],
      ["Renewed after expiring", tm.expired, "two or more months after the renewal period"],
