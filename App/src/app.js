@@ -94,7 +94,7 @@
     ingestAccessReport: function (rows) { state.dev.accessReport = Array.isArray(rows) ? rows : []; renderViews(); },
     ingestNotLoggedIn: function (d) { state.nli = d && typeof d === "object" ? d : null; renderViews(); },
     ingestReeder: function (rows) { state.reeder = Array.isArray(rows) ? rows : []; renderViews(); },
-    ingestSettings: function (st) { if (st && typeof st === "object") { state.settings = { renewalStart: st.renewalStart || "10-01", renewalEnd: st.renewalEnd || "12-31", autoRenewDate: st.autoRenewDate || "10-01", renewalSnapshot: st.renewalSnapshot || "02-01", renewalYears: yearsOf(st) }; renderViews(); } },
+    ingestSettings: function (st) { if (st && typeof st === "object") { state.settings = { renewalStart: st.renewalStart || "10-01", renewalEnd: st.renewalEnd || "12-31", autoRenewDate: st.autoRenewDate || "10-01", renewalSnapshot: st.renewalSnapshot || "02-01", renewalYears: yearsOf(st), renewalYear: Number(st.renewalYear) || 0 }; renderViews(); } },
     ingestSync: function (sy) { state.sync = sy && typeof sy === "object" ? sy : null; renderViews(); }
   };
 
@@ -537,6 +537,10 @@
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
     var t = today(), cfg = renewalCfg(), w = R.renewalWindow(t, cfg), c = R.cycleForYear(w.open ? +w.start.slice(0, 4) : +t.slice(0, 4), cfg); // this calendar year's renewal, even before it opens
+    // Admin -> Renewal dates -> Renewal Year: the renewal period for Renewal Year Y starts at the end of the previous year (Y-1).
+    if (state.settings.renewalYear) c = R.cycleForYear(state.settings.renewalYear - 1, cfg);
+    var ry = +c.target.slice(0, 4);
+    view.appendChild(el("h3", { class: "kpi-group", text: "Renewal Year " + ry + " — renewal period " + L.formatDate(c.start) + " to " + L.formatDate(c.end) + " (starts at the end of " + (ry - 1) + ")" }));
     function byName(list) { return list.slice().sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "", undefined, { sensitivity: "base" }) || (x.firstName || "").localeCompare(y.firstName || "", undefined, { sensitivity: "base" }); }); }
     var rate = R.renewalRate(state.members, c, t); rate.renewed = byName(rate.renewed); rate.left = byName(rate.left); rate.pool = byName(rate.pool);
     var pctText = rate.pct === null ? "n/a" : (Math.round(rate.pct * 10) / 10) + "%";
@@ -1478,6 +1482,10 @@
       return { month: ms, day: ds, row: el("div", { class: "toolbar" }, [el("strong", { text: label }), ms, ds]), get: function () { return two(ms.value) + "-" + two(ds.value); } };
     }
     var rStart = mdPicker("Renewals start", state.settings.renewalStart), rEnd = mdPicker("Renewals end (memberships expire)", state.settings.renewalEnd), rAuto = mdPicker("New member auto renewal", state.settings.autoRenewDate), rSnap = mdPicker("Membership renew snapshot", state.settings.renewalSnapshot);
+    var rYear = el("input", { type: "number", min: "2020", max: "2100", step: "1", placeholder: "Auto", "aria-label": "Renewal year", style: "width:100px" });
+    rYear.value = state.settings.renewalYear ? String(state.settings.renewalYear) : "";
+    var rYearRow = el("div", {}, [el("div", { class: "toolbar" }, [el("strong", { text: "Renewal Year" }), rYear]),
+      el("div", { class: "hint", text: "The membership year being renewed: memberships expire December 31 of this year. Its renewal period starts at the end of the previous year (for Renewal Year 2027, the renewal period is the end of 2026, using the 2026 dates below). Leave blank to follow today's date automatically. The Renewals tab reports on this year." })]);
     var rMsg = el("div", { class: "hint", role: "status" }), rPrev = el("div", { class: "hint" });
     function rValid(v) { var m = Number(v.slice(0, 2)), d = Number(v.slice(3)); return d <= new Date(Date.UTC(2001, m, 0)).getUTCDate(); }
     function rPreview() {
@@ -1505,7 +1513,7 @@
     var rSave = el("button", { class: "btn primary", type: "submit" }, ["Save renewal dates"]);
     var rForm = el("form", { class: "panel pw-form" }, [el("h3", { text: "Renewal dates" }),
       el("div", { class: "hint", text: "When the club's renewal window opens and closes each year. Memberships expire on the end date; the Renewed / Left to renew / Expired cards use these dates." }),
-      rAuto.row, rSnap.row, el("h4", { text: "Renewal dates by year (2025 on)" }), el("div", { class: "hint", text: "The renewal start and end for each year. This year's dates also drive the Dashboard cards." })].concat([yearBox, addYearBtn], [ el("div", { class: "hint", text: "The snapshot date is when the Renewals bar chart counts members (compared with the day before the renewal start date of the year before). People who join after the new member auto renewal date are renewed automatically for next year, so the Renewals tab leaves them out of that year's renewal rate." }), el("div", { class: "toolbar" }, [rSave]), rMsg]));
+      rYearRow, rAuto.row, rSnap.row, el("h4", { text: "Renewal dates by year (2025 on)" }), el("div", { class: "hint", text: "The renewal start and end for each year. This year's dates also drive the Dashboard cards." })].concat([yearBox, addYearBtn], [ el("div", { class: "hint", text: "The snapshot date is when the Renewals bar chart counts members (compared with the day before the renewal start date of the year before). People who join after the new member auto renewal date are renewed automatically for next year, so the Renewals tab leaves them out of that year's renewal rate." }), el("div", { class: "toolbar" }, [rSave]), rMsg]));
     rForm.addEventListener("submit", function (e) {
       e.preventDefault();
       // The general start/end are taken from this year's row; every listed year is stored.
@@ -1520,10 +1528,10 @@
       if (!yokay) { rMsg.className = "errors"; rMsg.textContent = "A month in the by-year dates does not have that many days."; return; }
       if (!rValid(a) || !rValid(b) || !rValid(c) || !rValid(sn)) { rMsg.className = "errors"; rMsg.textContent = "That month does not have that many days."; return; }
       rSave.disabled = true; rMsg.className = "hint"; rMsg.textContent = "Saving…";
-      devApi("save_settings", { renewalStart: a, renewalEnd: b, autoRenewDate: c, renewalSnapshot: sn, renewalYears: ys }).then(function (j) {
+      devApi("save_settings", { renewalStart: a, renewalEnd: b, autoRenewDate: c, renewalSnapshot: sn, renewalYears: ys, renewalYear: Number(rYear.value) || 0 }).then(function (j) {
         rSave.disabled = false;
         if (j && j.ok) {
-          if (j.settings) state.settings = { renewalStart: j.settings.renewalStart, renewalEnd: j.settings.renewalEnd, autoRenewDate: j.settings.autoRenewDate || "10-01", renewalSnapshot: j.settings.renewalSnapshot || "02-01", renewalYears: yearsOf(j.settings) };
+          if (j.settings) state.settings = { renewalStart: j.settings.renewalStart, renewalEnd: j.settings.renewalEnd, autoRenewDate: j.settings.autoRenewDate || "10-01", renewalSnapshot: j.settings.renewalSnapshot || "02-01", renewalYear: Number(j.settings.renewalYear) || 0, renewalYears: yearsOf(j.settings) };
           rMsg.className = "success"; rMsg.textContent = j.message || "Saved."; rPreview();
         } else { rMsg.className = "errors"; rMsg.textContent = (j && j.error) || "Could not save."; if (j && j.httpStatus === 403) { state.dev.unlocked = false; renderViews(); } }
       }).catch(function () { rSave.disabled = false; rMsg.className = "errors"; rMsg.textContent = "Could not reach the server. Nothing was changed."; });

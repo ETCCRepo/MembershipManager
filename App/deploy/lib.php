@@ -889,7 +889,7 @@ function membership_settings_file() {
 
 function membership_settings_defaults() {
     // sync*: when the automatic data import runs. syncStart/syncEnd are Eastern dates (YYYY-MM-DD); '' = no limit.
-    return ['renewalStart' => '10-01', 'renewalEnd' => '12-31', 'autoRenewDate' => '10-01', 'renewalSnapshot' => '02-01', 'renewalYears' => [], 'syncEnabled' => true, 'syncFrequency' => 'daily',
+    return ['renewalStart' => '10-01', 'renewalEnd' => '12-31', 'autoRenewDate' => '10-01', 'renewalSnapshot' => '02-01', 'renewalYears' => [], 'renewalYear' => 0, 'syncEnabled' => true, 'syncFrequency' => 'daily',
         'syncTime' => '06:30', 'syncStart' => '', 'syncEnd' => ''];
 }
 
@@ -907,6 +907,8 @@ function membership_valid_ymd($s) {
 
 function membership_setting_valid($k, $v) {
     switch ($k) {
+        // The renewal year the Renewals tab reports on (memberships expiring Dec 31 of that year); 0 = automatic.
+        case 'renewalYear': return is_int($v) && ($v === 0 || ($v >= 2020 && $v <= 2100));
         case 'renewalYears':
             if (!is_array($v)) return false;
             foreach ($v as $yr => $d) {

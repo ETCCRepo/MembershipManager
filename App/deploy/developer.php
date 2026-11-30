@@ -322,6 +322,11 @@ if ($action === 'save_settings') {
         if (!membership_valid_mmdd($body[$k])) dev_out(422, ['ok' => false, 'error' => 'Choose a valid month and day for the ' . ($k === 'renewalStart' ? 'renewal start' : ($k === 'renewalEnd' ? 'renewal end' : ($k === 'renewalSnapshot' ? 'membership renew snapshot' : 'new member auto renewal'))) . ' (February 29 is not allowed).']);
         $changes[$k] = $body[$k];
     }
+    if (array_key_exists('renewalYear', $body)) {
+        $ry = (int)$body['renewalYear'];
+        if (!membership_setting_valid('renewalYear', $ry)) dev_out(422, ['ok' => false, 'error' => 'Choose a renewal year from 2020 to 2100, or leave it blank for automatic.']);
+        $changes['renewalYear'] = $ry;
+    }
     if (array_key_exists('renewalYears', $body)) {
         if (!membership_setting_valid('renewalYears', $body['renewalYears'])) dev_out(422, ['ok' => false, 'error' => 'Choose valid months and days for the by-year renewal dates (February 29 is not allowed).']);
         $changes['renewalYears'] = array_map(function ($d) { return ['start' => $d['start'], 'end' => $d['end']]; }, $body['renewalYears']);
