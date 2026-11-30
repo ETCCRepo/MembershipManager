@@ -270,16 +270,14 @@ test("household report: 2-person households count households, not people", funct
   eq(two.count * 2, two.members.length);
 });
 
-console.log("Households = single members + couple members / 2");
-test("total follows the club's formula and agrees with the primary-number grouping when couples are complete", function () {
-  var singles = peoplePool.filter(function (m) { return !/couple/i.test(m.membershipType); }).length;
-  var couples = peoplePool.filter(function (m) { return /couple/i.test(m.membershipType); }).length;
-  eq(R.householdTotal(peoplePool), singles + couples / 2);
+console.log("Households = distinct primary member numbers");
+test("total counts distinct primary member numbers and agrees with the households pool", function () {
+  eq(R.householdTotal(peoplePool), new Set(peoplePool.map(function (m) { return m.household; })).size);
   eq(R.householdTotal(peoplePool), R.pool(members, { unit: "households" }).length);
 });
-test("an unpaired couple member counts as half a household", function () {
-  eq(R.householdTotal([{ membershipType: "Couple" }]), 0.5);
-  eq(R.householdTotal([{ membershipType: "Couple" }, { membershipType: "Couple" }, { membershipType: "Single" }, { membershipType: "ETCC Only - Single" }]), 3);
+test("a household counts once, whole, however many of its members are in the list", function () {
+  eq(R.householdTotal([{ household: "10", membershipType: "Couple" }]), 1);
+  eq(R.householdTotal([{ household: "10", membershipType: "Couple" }, { household: "10", membershipType: "Couple" }, { household: "11", membershipType: "Single" }, { household: "12", membershipType: "ETCC Only - Single" }]), 3);
 });
 test("households by type adds up to the total; people column adds up to head-count", function () {
   var rows = R.householdsByType(peoplePool);
@@ -365,7 +363,7 @@ test("a total never decreases over time, and the last point is today's full rost
   });
 });
 test("counts follow the recorded join dates, a bulk-load date is a visible jump, and undated members only count today", function () {
-  var ms = [{ joinDate: "2020-01-01", membershipType: "Single" }, { joinDate: "2022-12-21", membershipType: "Couple" }, { joinDate: "2022-12-21", membershipType: "Couple" }, { membershipType: "Single" }];
+  var ms = [{ joinDate: "2020-01-01", membershipType: "Single", household: "1" }, { joinDate: "2022-12-21", membershipType: "Couple", household: "2" }, { joinDate: "2022-12-21", membershipType: "Couple", household: "2" }, { membershipType: "Single", household: "3" }];
   var pts = R.totalsOverTime(ms, "2022-01-01", "2023-06-30", "year");
   eq(pts.map(function (x) { return x.date + ":" + x.members; }), ["2022-01-01:1", "2022-12-31:3", "2023-06-30:4"]);
   eq(pts.map(function (x) { return x.households; }), [1, 2, 3]);

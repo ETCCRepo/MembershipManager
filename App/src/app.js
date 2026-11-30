@@ -55,7 +55,7 @@
   }
   function today() { return R.todayET(); }
   function unitWord(n) { return state.unit === "households" ? (n === 1 ? "household" : "households") : (n === 1 ? "person" : "people"); }
-  // Every count card shows members/households. households = single members + couple members / 2.
+  // Every count card shows members/households. A household = everyone sharing a primary member number (ClubExpress import).
   // Renewal start/end (month-day) set in the Admin menu and shared by every browser.
   // Per-year renewal start/end overrides (an empty PHP array arrives as []).
   function yearsOf(st) { return st && st.renewalYears && !Array.isArray(st.renewalYears) ? st.renewalYears : {}; }
@@ -491,9 +491,9 @@
     var bulkNote = bulkDates.length ? " Left out as bulk-load dates: " + bulkDates.join(", ") + "." : "";
     charts.appendChild(chartPanel("New " + noun + " by month (last 12 months)", C.bar(months, {
       ariaLabel: "New " + noun + " by month", onSelect: function (d) { openList("New members — " + d.label, d.members); }
-    }), (vH ? "Each couple member counts as half a household." : "Click a bar to see who joined.") + bulkNote, function () { openChartPage(vH ? "hnew" : "new"); }));
+    }), (vH ? "A household is everyone who shares a primary member number." : "Click a bar to see who joined.") + bulkNote, function () { openChartPage(vH ? "hnew" : "new"); }));
     if (state.view === "both") charts.appendChild(chartPanel("New households by month (last 12 months)", C.bar(R.householdsMonthly(pool, p12.start, p12.end, suspect), { ariaLabel: "New households by month", onSelect: function (d) { openList("New members — " + d.label, d.members); } }),
-      "Each couple member counts as half a household.", function () { openChartPage("hnew"); }));
+      "A household is everyone who shares a primary member number.", function () { openChartPage("hnew"); }));
     if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
       "Households = single members + couple members ÷ 2.", function () { openChartPage("htype"); }));
     charts.appendChild(chartPanel(vH ? "Total households over time" : "Total membership over time", totalsNode(totalsData("12m", active), state.view, 260),
@@ -1328,7 +1328,7 @@
       title = (isH ? "New households by " : "New members by ") + granWord;
       intro = mmhh(nm.members) + " members/households joined " + L.formatDate(p.start) + " to " + L.formatDate(p.end) + " (bars by " + granWord + (gran === "week" ? ", each starting on the date shown" : "") + "). " +
         (nm.excludedBulkDate ? num(nm.excludedBulkDate) + " members with a bulk-load join date are left out. " : "") + (nm.undated ? num(nm.undated) + " have no join date. " : "") +
-        (isH ? "Each couple member counts as half a household, so a bar can show .5." : "");
+        (isH ? "A household is everyone who shares a primary member number in the ClubExpress import." : "");
       chart = C.bar(data, { height: 380, ariaLabel: title, onSelect: function (d) { openList("New members — " + d.label, d.members); } });
       header = [gran === "week" ? "Week starting" : gran === "month" ? "Month" : "Year", "Members", "Households", "Cumulative " + (isH ? "households" : "members")];
       var cum = 0;

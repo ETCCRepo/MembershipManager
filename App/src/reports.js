@@ -425,13 +425,17 @@
   }
 
   // ---- households, by the club's definition ------------------------------------
-  // households = single members + (couple members / 2). A Couple membership is two
-  // people, each counted as half; every other type (Single, Honorary - Single,
-  // ETCC Only - Single…) counts as one. Couples with only one record show as .5.
+  // A household is everyone who shares a primary_member_number in the ClubExpress import (m.household, set by
+  // csvimport.js from primary_member_number, falling back to the member's own number). Owner's decision 2026-11-30,
+  // replacing the earlier "singles + couple members / 2" rule: a household always counts as a whole 1, and a list that
+  // holds only one member of a couple still counts that household once.
   function isCouple(m) { return /couple/i.test(m.membershipType || ""); }
-  function householdWeight(m) { return isCouple(m) ? 0.5 : 1; }
+  function householdKey(m, i) { return String(m.household || m.primaryMemberNumber || m.key || m.memberNumber || ("#" + i)); }
+  function householdWeight(m) { return 1; } // kept for callers; households are counted by distinct key, not summed weights
   function householdTotal(members) {
-    return members.reduce(function (a, m) { return a + householdWeight(m); }, 0);
+    var seen = {};
+    members.forEach(function (m, i) { seen[householdKey(m, i)] = true; });
+    return Object.keys(seen).length;
   }
   // [{label, count: households, people, members}] per membership type.
   function householdsByType(members) {
@@ -442,9 +446,10 @@
   // {singles, couplePeople, coupleHouseholds, total} for the composition chart.
   function householdBreakdown(members) {
     var singles = members.filter(function (m) { return !isCouple(m); }), couples = members.filter(isCouple);
-    return { singles: singles, couples: couples, singleHouseholds: singles.length, coupleHouseholds: couples.length / 2, total: singles.length + couples.length / 2 };
+    var sh = householdTotal(singles), ch = householdTotal(couples);
+    return { singles: singles, couples: couples, singleHouseholds: sh, coupleHouseholds: ch, total: sh + ch };
   }
-  // Each bucket's count is households (singles + couple members / 2); `people` is the head-count.
+  // Each bucket's count is households (distinct primary member numbers); `people` is the head-count.
   function householdsMonthly(members, start, end, suspect) {
     return monthlyNew(members, start, end, suspect).map(function (m) {
       return { key: m.key, label: m.label, count: householdTotal(m.members), people: m.count, members: m.members };
