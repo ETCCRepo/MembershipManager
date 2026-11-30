@@ -143,7 +143,8 @@ function prepareNotLoggedIn(csvPath) {
   const need = ["name", "email"];
   for (const n of need) if (col(n) === -1) throw new Error("The not-logged-in report has no \"" + n + "\" column -- ClubExpress may have changed it.");
   const pick = (r, name) => { const i = col(name); return i === -1 ? "" : String(r[i] == null ? "" : r[i]).trim(); };
-  const out = rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== "")).map((r) => ({
+  // ClubExpress ends the CSV with footer lines (a record count, a page line) that have only one or two cells: skip them.
+  const out = rows.slice(1).filter((r) => r.length >= 3 && r.some((c) => String(c).trim() !== "")).map((r) => ({
     name: pick(r, "name"), location: pick(r, "location"), email: pick(r, "email"), phone: pick(r, "phone"),
     joinDate: pick(r, "join date"), expDate: pick(r, "exp date"), lastRenewal: pick(r, "last renewal"),
   }));

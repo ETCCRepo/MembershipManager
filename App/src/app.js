@@ -873,7 +873,8 @@
   function buildNotLoggedInView() {
     var view = el("div", { class: "view" });
     var d = state.nli || {};
-    var rows = d.rows || [];
+    // Footer lines from ClubExpress (record count, page line) have no email or join date: not members.
+    var rows = (d.rows || []).filter(function (r) { return String(r.email || "").trim() || String(r.joinDate || "").trim(); });
     var byEmail = {}, hhByEmail = {};
     (state.members || []).forEach(function (m) {
       var e = String(m.email || "").trim().toLowerCase();
@@ -893,6 +894,37 @@
     if (rows.length) view.appendChild(el("div", { class: "kpi-grid" }, [
       kpi("Members not logged in", rows.length, "people on ClubExpress's report"),
       kpi("Households not logged in", hhCount, "matched to the roster by email")]));
+    // Renewal timing, from each row's Last Renewal and Exp Date. The renewal that set an expiry in year Y belongs to the
+    // renewal period that ended in year Y-1 (club setting, default Oct 1 - Dec 31): before it started = early, inside it =
+    // on time, in the month after it ended = late, two or more months after it ended = after expiring.
+    function nliDate(v) {
+      var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v || "").trim()) || null;
+      if (m) return { y: +m[3], m: +m[1], d: +m[2] };
+      m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || "").trim());
+      return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+    }
+    function md(v, dflt) { var m = /^(\d{2})-(\d{2})$/.exec(v || ""); return m ? { m: +m[1], d: +m[2] } : dflt; }
+    var rS = md(state.settings.renewalStart, { m: 10, d: 1 }), rE = md(state.settings.renewalEnd, { m: 12, d: 31 });
+    function key(y, mo, dd) { return y * 10000 + mo * 100 + dd; }
+    var timing = { early: 0, during: 0, late: 0, expired: 0, unknown: 0 };
+    rows.forEach(function (r) {
+      var lr = nliDate(r.lastRenewal), ex = nliDate(r.expDate);
+      if (!lr || !ex) { timing.unknown++; return; }
+      var endY = ex.y - 1, startY = (rS.m > rE.m || (rS.m === rE.m && rS.d > rE.d)) ? endY - 1 : endY;
+      var k = key(lr.y, lr.m, lr.d), start = key(startY, rS.m, rS.d), end = key(endY, rE.m, rE.d);
+      var lateM = rE.m === 12 ? 1 : rE.m + 1, lateY = rE.m === 12 ? endY + 1 : endY;
+      var lateEnd = key(lateY, lateM, 31);
+      if (k < start) timing.early++;
+      else if (k <= end) timing.during++;
+      else if (k <= lateEnd) timing.late++;
+      else timing.expired++;
+    });
+    if (rows.length) view.appendChild(el("div", { class: "kpi-grid" }, [
+      kpi("Renewed before the renewal period", timing.early, "renewed early"),
+      kpi("Renewed during the renewal period", timing.during, "on time"),
+      kpi("Renewed late", timing.late, "the month after the renewal period"),
+      kpi("Renewed after expiring", timing.expired, "two or more months after the renewal period")]
+      .concat(timing.unknown ? [kpi("No renewal on record", timing.unknown, "Last Renewal blank in ClubExpress (e.g. not renewed since joining)")] : [])));
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
