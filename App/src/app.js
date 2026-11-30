@@ -566,7 +566,9 @@
     });
     view.appendChild(grid);
     // When active members last renewed, relative to the renewal period (from the roster's last renewal date).
-    var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, c);
+    // Counted within the renewal pool (as the Renewed list and chart are), so new members who joined after the auto-renewal
+    // date are not counted as renewals here (they have their own card).
+    var tm = renewalTiming(rate.pool, function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, c);
     // One row: a flex line where each card is at least as wide as its number line and the cards share the rest.
     var tgrid = el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" });
     // Never renewed: members in this year's renewal pool with no last renewal date at all.
