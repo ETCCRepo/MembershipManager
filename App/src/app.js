@@ -505,7 +505,7 @@
 
   // ---------- Renewals tab ----------
   // Renewal timing for a list of people, from each one's last renewal date and expiration date. The renewal that set an
-  // expiry in year Y belongs to the renewal period that ended in year Y-1 (Admin -> Renewal dates, default Oct 1 - Dec 31):
+  // expiry in year Y belongs to the renewal period that ended in year Y-1 (Admin -> Renewal dates, per-year dates included):
   // before that period started = early, inside it = on time, in the month after it ended = late, two or more months after
   // it ended = after expiring. People without both dates are "no renewal on record". Returns lists, not counts.
   function renewalTiming(list, lrOf, exOf) {
@@ -515,18 +515,18 @@
       m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);
       return m ? { y: +m[3], m: +m[1], d: +m[2] } : null;
     }
-    function md(v, dflt) { var m = /^(\d{2})-(\d{2})$/.exec(v || ""); return m ? { m: +m[1], d: +m[2] } : dflt; }
-    function key(y, mo, dd) { return y * 10000 + mo * 100 + dd; }
-    var S = md(state.settings.renewalStart, { m: 10, d: 1 }), E = md(state.settings.renewalEnd, { m: 12, d: 31 });
-    var out = { early: [], during: [], late: [], expired: [], unknown: [] };
+    function iso(p) { return p.y + "-" + ("0" + p.m).slice(-2) + "-" + ("0" + p.d).slice(-2); }
+    var cfg = renewalCfg(), out = { early: [], during: [], late: [], expired: [], unknown: [] };
     list.forEach(function (x) {
       var lr = pd(lrOf(x)), ex = pd(exOf(x));
       if (!lr || !ex) { out.unknown.push(x); return; }
-      var endY = ex.y - 1, startY = (S.m > E.m || (S.m === E.m && S.d > E.d)) ? endY - 1 : endY;
-      var k = key(lr.y, lr.m, lr.d), start = key(startY, S.m, S.d), end = key(endY, E.m, E.d);
-      var lateEnd = E.m === 12 ? key(endY + 1, 1, 31) : key(endY, E.m + 1, 31);
-      if (k < start) out.early.push(x);
-      else if (k <= end) out.during.push(x);
+      // The renewal period (from Admin -> Renewal dates, including any per-year dates) that ended the year before expiry.
+      var c = R.cycleForYear(ex.y - 1, cfg);
+      if (+c.end.slice(0, 4) !== ex.y - 1) c = R.cycleForYear(ex.y - 2, cfg);
+      var k = iso(lr), ey = +c.end.slice(0, 4), em = +c.end.slice(5, 7);
+      var lateEnd = em === 12 ? (ey + 1) + "-01-31" : ey + "-" + ("0" + (em + 1)).slice(-2) + "-31";
+      if (k < c.start) out.early.push(x);
+      else if (k <= c.end) out.during.push(x);
       else if (k <= lateEnd) out.late.push(x);
       else out.expired.push(x);
     });
