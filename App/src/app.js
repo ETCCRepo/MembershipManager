@@ -508,7 +508,8 @@
   // expiry in year Y belongs to the renewal period that ended in year Y-1 (Admin -> Renewal dates, per-year dates included):
   // before that period started = early, inside it = on time, in the month after it ended = late, two or more months after
   // it ended = after expiring. People without both dates are "no renewal on record". Returns lists, not counts.
-  function renewalTiming(list, lrOf, exOf) {
+  // onlyCycle (optional): count only renewals for that cycle (expiry in its target year); others are left out entirely.
+  function renewalTiming(list, lrOf, exOf, onlyCycle) {
     function pd(v) {
       var t = String(v || "").trim(), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
       if (m) return { y: +m[1], m: +m[2], d: +m[3] };
@@ -520,6 +521,7 @@
     list.forEach(function (x) {
       var lr = pd(lrOf(x)), ex = pd(exOf(x));
       if (!lr || !ex) { out.unknown.push(x); return; }
+      if (onlyCycle && ex.y !== +onlyCycle.target.slice(0, 4)) return;
       // The renewal period (from Admin -> Renewal dates, including any per-year dates) that ended the year before expiry.
       var c = R.cycleForYear(ex.y - 1, cfg);
       if (+c.end.slice(0, 4) !== ex.y - 1) c = R.cycleForYear(ex.y - 2, cfg);
@@ -550,7 +552,7 @@
     grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
     view.appendChild(grid);
     // When active members last renewed, relative to the renewal period (from the roster's last renewal date).
-    var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; });
+    var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, c);
     var tgrid = el("div", { class: "kpi-grid" });
     [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
      ["Renewed during the renewal period", tm.during, "on time"],
@@ -559,7 +561,7 @@
      ["No renewal on record", tm.unknown, "no last renewal date (e.g. not renewed since joining)"]].forEach(function (c) {
       tgrid.appendChild(kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); }));
     });
-    view.appendChild(el("h3", { class: "kpi-group", text: "When active members last renewed" }));
+    view.appendChild(el("h3", { class: "kpi-group", text: "This renewal year: renewals that run to " + L.formatDate(c.target) }));
     view.appendChild(tgrid);
     function listLink(text, title, list, primary) {
       var a = el("button", { type: "button", class: "btn" + (primary ? " primary" : ""), style: "font-size:1.05rem;padding:.7rem 1.3rem;font-weight:600", text: text + " (" + mmhh(list) + ")" });
