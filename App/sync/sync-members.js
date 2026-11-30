@@ -6,6 +6,12 @@
 //   --file     use this CSV instead of exporting from ClubExpress (testing, or a manual export)
 //   --dry-run  parse and report what WOULD be sent; contacts nobody and needs no token
 //   --headed   show the Chrome window during the ClubExpress export
+//   --nli-file use this CSV for the "Members who have not logged in" report instead of exporting it
+//   --no-nli   skip the "Members who have not logged in" report
+//
+// After the roster, the same run exports ClubExpress's "Members who have not logged in" report (sync/clubexpress-
+// notloggedin.js; that one needs a VISIBLE Chrome window) and sends it to the site's "Not Logged In" tab. A failure
+// there is logged and reported to the site but never undoes or fails the roster sync.
 //
 // Environment:
 //   MEMBERSHIP_SYNC_TOKEN   (required to upload) created in the website's Developer menu -> Daily sync and
@@ -28,6 +34,7 @@ const SITE = (process.env.MEMBERSHIP_SITE_URL || "https://etccapps.com/apps/memb
 const EXPORTS_DIR = process.env.MEMBERSHIP_EXPORTS_DIR || "Z:/Backup/ETCC/Membership/Additional Member Data Report";
 const TOKEN = (process.env.MEMBERSHIP_SYNC_TOKEN || "").trim();
 const LOCAL_LOG = path.join(__dirname, "sync-members.local.log");
+const NLI_DIR = process.env.MEMBERSHIP_NLI_DIR || "Z:/Backup/ETCC/Membership/Members Not Logged In";
 const MIN_MEMBERS = 20; // a real club export is far larger; fewer means a wrong or empty report
 
 const args = process.argv.slice(2);
@@ -125,6 +132,43 @@ function takeLock() {
 }
 function dropLock() { try { fs.unlinkSync(LOCK); } catch (e) { /* ignore */ } }
 
+// Reads the not-logged-in CSV into plain rows keyed by the report's own column names (Name, Location, Email, Phone,
+// Join Date, Exp Date, Last Renewal). Throws when the file is not that report.
+function prepareNotLoggedIn(csvPath) {
+  const dec = I.decodeBytes(new Uint8Array(fs.readFileSync(csvPath)));
+  const rows = I.parseCsv(dec.text);
+  if (!rows.length) throw new Error("The not-logged-in report is empty.");
+  const head = rows[0].map((h) => String(h).trim().toLowerCase());
+  const col = (name) => head.indexOf(name);
+  const need = ["name", "email"];
+  for (const n of need) if (col(n) === -1) throw new Error("The not-logged-in report has no \"" + n + "\" column -- ClubExpress may have changed it.");
+  const pick = (r, name) => { const i = col(name); return i === -1 ? "" : String(r[i] == null ? "" : r[i]).trim(); };
+  const out = rows.slice(1).filter((r) => r.some((c) => String(c).trim() !== "")).map((r) => ({
+    name: pick(r, "name"), location: pick(r, "location"), email: pick(r, "email"), phone: pick(r, "phone"),
+    joinDate: pick(r, "join date"), expDate: pick(r, "exp date"), lastRenewal: pick(r, "last renewal"),
+  }));
+  return { rows: out, sourceFile: path.basename(csvPath) };
+}
+
+async function syncNotLoggedIn() {
+  try {
+    let csvPath = option("--nli-file");
+    if (!csvPath) {
+      const { exportNotLoggedInCsv } = require("./clubexpress-notloggedin");
+      csvPath = await exportNotLoggedInCsv({ destDir: NLI_DIR, log });
+    }
+    const prep = prepareNotLoggedIn(csvPath);
+    log("Not-logged-in report: " + prep.rows.length + " members.");
+    if (flag("--dry-run")) return;
+    const res = await post({ mode: "notLoggedIn", sourceFile: prep.sourceFile, rows: prep.rows });
+    if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website refused it: " + ((res.json && res.json.error) || ("HTTP " + res.status)));
+    log("Not-logged-in list updated on the site.");
+  } catch (err) {
+    log("Not-logged-in report FAILED: " + err.message);
+    if (TOKEN && !flag("--dry-run")) { try { await post({ status: "nliFailed", error: String(err.message).slice(0, 250) }); } catch (e) { /* best effort */ } }
+  }
+}
+
 async function main() {
   log("Daily member sync starting" + (flag("--dry-run") ? " (dry run)" : ""));
   if (!flag("--dry-run") && !TOKEN) throw new Error("MEMBERSHIP_SYNC_TOKEN is not set on this computer -- run sync/set-token.ps1 (the token comes from the website's Developer menu -> Daily sync).");
@@ -142,7 +186,7 @@ async function main() {
   const prep = prepare(csvPath);
   log("Read " + prep.dataRows + " rows (" + prep.encoding + "): " + prep.members.length + " people, " + prep.households + " households, " + prep.rejected.length + " rejected rows.");
 
-  if (flag("--dry-run")) { log("Dry run: nothing was sent."); return; }
+  if (flag("--dry-run")) { if (!flag("--no-nli")) await syncNotLoggedIn(); log("Dry run: nothing was sent."); return; }
 
   const res = await post({ mode: "full", sourceFile: prep.sourceFile, members: prep.members, rejected: prep.rejected });
   if (res.status !== 200 || !res.json || !res.json.ok) {
@@ -151,6 +195,7 @@ async function main() {
   }
   const r = res.json;
   log(r.changed ? "Site updated: " + r.added + " added, " + r.updated + " updated, " + r.notInFile + " no longer in the export." : "No changes since the last sync.");
+  if (!flag("--no-nli")) await syncNotLoggedIn();
 }
 
 (async () => {

@@ -206,7 +206,7 @@ if ($action === 'email_log_delete') {
 }
 
 if ($action === 'report_email') {
-    $which = (string)($body['report'] ?? '') === 'reeder' ? 'reeder' : 'access';
+    $which = in_array((string)($body['report'] ?? ''), ['reeder', 'notloggedin'], true) ? (string)$body['report'] : 'access';
     $to = trim((string)($body['to'] ?? ''));
     if ($to === '') $to = membership_mail_recipient();
     if (!filter_var($to, FILTER_VALIDATE_EMAIL)) dev_out(422, ['ok' => false, 'error' => 'That is not a valid email address.']);

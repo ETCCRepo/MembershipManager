@@ -1485,6 +1485,14 @@ function membership_report_date($iso) {
 
 // Plain-text copy of a list, for email. $which: 'access' or 'reeder'. Returns [subject, body].
 function membership_report_text($which) {
+    if ($which === 'notloggedin') {
+        $d = membership_nli_read();
+        $rows = $d['rows'] ?? [];
+        $lines = ['Members who have not logged in to the club website (' . count($rows) . ')' . (!empty($d['importedAt']) ? ', from ClubExpress ' . membership_report_date($d['importedAt']) : ''), ''];
+        foreach ($rows as $r) $lines[] = $r['name'] . ' | ' . $r['email'] . ' | ' . $r['phone'] . ' | joined ' . $r['joinDate'] . ' | expires ' . $r['expDate'];
+        if (!$rows) $lines[] = 'No list has been imported yet.';
+        return ['ETCC Membership Manager - members who have not logged in', implode("\n", $lines) . "\n"];
+    }
     if ($which === 'reeder') {
         $rows = membership_reeder_list();
         $lines = ['Reeder Rewards members (' . count($rows) . ', including opted out)', ''];
@@ -1657,4 +1665,44 @@ function membership_reeder_run_schedule($source = 'visit') {
     // A cron run is always recorded; a visit only when it actually attempted something.
     if ($source === 'cron' || in_array($res[0], ['sent', 'nothing', 'failed'], true)) membership_reeder_history_add($source, $res[0], $res[1], $res[2], (string)($GLOBALS['reeder_last_email_id'] ?? ''));
     return $res;
+}
+
+// ---- "Members who have not logged in" (ClubExpress report 73, sent by the daily sync; shown on the Not Logged In tab).
+// Stored as {importedAt, sourceFile, rows:[{name, location, email, phone, joinDate, expDate, lastRenewal}], error?, errorAt?}.
+// The report has no member number; the page matches rows to the roster by email.
+function membership_nli_file() { return membership_data_dir() . '/not-logged-in.json'; }
+
+function membership_nli_read() {
+    $d = membership_read_json(membership_nli_file(), []);
+    return is_array($d) ? $d : [];
+}
+
+// Replaces the list with a fresh export. Returns '' or an error message.
+function membership_nli_save($rows, $sourceFile) {
+    if (!is_array($rows)) return 'No rows were sent.';
+    if (count($rows) > 20000) return 'That list is too large.';
+    $clean = [];
+    foreach ($rows as $r) {
+        if (!is_array($r)) continue;
+        $row = [];
+        foreach (['name', 'location', 'email', 'phone', 'joinDate', 'expDate', 'lastRenewal'] as $k) $row[$k] = substr(membership_clean_str($r[$k] ?? ''), 0, 200);
+        if ($row['name'] === '' && $row['email'] === '') continue;
+        $clean[] = $row;
+    }
+    $file = membership_nli_file();
+    $ok = membership_with_lock($file, function () use ($file, $clean, $sourceFile) {
+        return membership_write_json($file, ['importedAt' => gmdate('c'), 'sourceFile' => substr(membership_clean_str($sourceFile), 0, 120), 'rows' => $clean]) ? true : false;
+    });
+    return $ok ? '' : 'Could not save the list.';
+}
+
+// Records that the last export failed, keeping the previous list.
+function membership_nli_fail($error) {
+    $file = membership_nli_file();
+    membership_with_lock($file, function () use ($file, $error) {
+        $d = membership_nli_read();
+        $d['error'] = substr(membership_clean_str($error), 0, 250);
+        $d['errorAt'] = gmdate('c');
+        return membership_write_json($file, $d) ? true : false;
+    });
 }

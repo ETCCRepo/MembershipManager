@@ -57,6 +57,17 @@ if (($body['status'] ?? '') === 'failed') {
     sync_out(200, ['ok' => true, 'recorded' => 'failure']);
 }
 
+// The "Members who have not logged in" report (sent after the roster by the same run), or its failure.
+if (($body['status'] ?? '') === 'nliFailed') {
+    membership_nli_fail('Not-logged-in report failed: ' . membership_clean_str($body['error'] ?? 'unknown error'));
+    sync_out(200, ['ok' => true, 'recorded' => 'failure']);
+}
+if (($body['mode'] ?? '') === 'notLoggedIn') {
+    $err = membership_nli_save($body['rows'] ?? null, (string)($body['sourceFile'] ?? 'not-logged-in.csv'));
+    if ($err !== '') sync_out(422, ['ok' => false, 'error' => $err]);
+    sync_out(200, ['ok' => true, 'rows' => count($body['rows'])]);
+}
+
 $r = membership_import_commit($body['members'] ?? null, $body['rejected'] ?? [], 'full', (string)($body['sourceFile'] ?? 'daily-sync.csv'), 'scheduled',
     ['minRosterFraction' => 0.5, 'skipIfUnchanged' => true]);
 $p = $r['payload'];

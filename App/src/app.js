@@ -31,7 +31,8 @@
     imp: null, chartPage: null, open: {}, secKeys: [], view: loadView(), settings: { renewalStart: "10-01", renewalEnd: "12-31", autoRenewDate: "10-01", renewalSnapshot: "02-01", renewalYears: {} }, sync: null,
     meetingEnd: null, meetingOpts: { joined: true, summary: true, renewals: true, anniversaries: true },
     dev: { loading: false, unlocked: false, system: null, message: "", error: "" },
-    reeder: []
+    reeder: [],
+    nli: null
   };
 
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
@@ -91,6 +92,7 @@
     ingestImportLog: function (log) { state.importLog = Array.isArray(log) ? log : []; renderViews(); },
     ingestSnapshots: function (snaps) { state.snapshots = Array.isArray(snaps) ? snaps : []; renderViews(); },
     ingestAccessReport: function (rows) { state.dev.accessReport = Array.isArray(rows) ? rows : []; renderViews(); },
+    ingestNotLoggedIn: function (d) { state.nli = d && typeof d === "object" ? d : null; renderViews(); },
     ingestReeder: function (rows) { state.reeder = Array.isArray(rows) ? rows : []; renderViews(); },
     ingestSettings: function (st) { if (st && typeof st === "object") { state.settings = { renewalStart: st.renewalStart || "10-01", renewalEnd: st.renewalEnd || "12-31", autoRenewDate: st.autoRenewDate || "10-01", renewalSnapshot: st.renewalSnapshot || "02-01", renewalYears: yearsOf(st) }; renderViews(); } },
     ingestSync: function (sy) { state.sync = sy && typeof sy === "object" ? sy : null; renderViews(); }
@@ -168,7 +170,7 @@
     state.secKeys = [];
     app.appendChild(buildTabs());
     var view = state.tab === "members" ? buildMembersView() :
-      state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "access" ? buildAccessView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
+      state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "access" ? buildAccessView() : state.tab === "notloggedin" ? buildNotLoggedInView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
     if (state.secKeys.length >= 5) view.insertBefore(sectionControls(), view.firstChild);
     app.appendChild(view);
     renderListModal();
@@ -176,7 +178,7 @@
     renderChartPage();
   }
   function buildTabs() {
-    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"], ["reeder", "Reeder Rewards"], ["access", "Access Control"]];
+    var tabs = [["dashboard", "Dashboard"], ["renewals", "Renewals"], ["meeting", "Monthly Meeting"], ["members", "Members"], ["reeder", "Reeder Rewards"], ["access", "Access Control"], ["notloggedin", "Not Logged In"]];
     var bar = el("div", { class: "tabs no-print", role: "tablist" }, tabs.map(function (t) {
       var d = el("div", { class: "tab" + (state.tab === t[0] ? " active" : ""), text: t[1], role: "tab", tabindex: "0" });
       d.addEventListener("click", function () { selectTab(t[0]); });
@@ -185,7 +187,7 @@
     }));
     bar.appendChild(el("span", { class: "spacer" }));
     // The Reeder Rewards and Access Control tabs have their own toolbar buttons and no Members/Households view.
-    if (state.tab === "reeder" || state.tab === "access") return bar;
+    if (state.tab === "reeder" || state.tab === "access" || state.tab === "notloggedin") return bar;
     // Applies to every page: cards, charts and report tables show members, households, or both.
     var pick = select("Show", [["members", "Members"], ["households", "Households"], ["both", "Both"]], state.view, function (v) {
       state.view = v;
@@ -863,6 +865,34 @@
     var em = el("button", { class: "btn", type: "button" }, ["✉ Email"]);
     em.addEventListener("click", function () { emailReport(which); });
     return [pr, ex, em];
+  }
+
+  // ---------- Not Logged In tab ----------
+  // ClubExpress's "Members who have not logged in" report, brought in by the daily sync after the roster. The report has
+  // no member number, so each row is matched to the roster by email (a couple sharing one email shows both numbers).
+  function buildNotLoggedInView() {
+    var view = el("div", { class: "view" });
+    var d = state.nli || {};
+    var rows = d.rows || [];
+    var byEmail = {};
+    (state.members || []).forEach(function (m) {
+      var e = String(m.email || "").trim().toLowerCase();
+      if (e) (byEmail[e] = byEmail[e] || []).push(String(m.memberNumber || ""));
+    });
+    var header = ["Name", "Member #", "Email", "Phone", "Location", "Join Date", "Exp Date", "Last Renewal"];
+    function cells(r) {
+      var nums = byEmail[String(r.email || "").trim().toLowerCase()] || [];
+      return [r.name || "", nums.join(", "), r.email || "", r.phone || "", r.location || "", r.joinDate || "", r.expDate || "", r.lastRenewal || ""];
+    }
+    function exportCsv() { download("members-not-logged-in.csv", I.toCsv(header, rows.map(cells))); }
+    view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
+    if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
+    if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
+    view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, header.map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, rows.map(function (r) { return el("tr", {}, cells(r).map(function (c) { return el("td", { text: c }); })); }))
+    ]), "notloggedin-tab")]));
+    return view;
   }
 
   // ---------- Access Control tab ----------
