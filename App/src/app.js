@@ -993,9 +993,16 @@
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
     // Percentages are of today's active membership (members / households, as on the Dashboard's Membership card).
     var activeNow = R.pool(state.members || [], { status: ["Active"] });
+    // Single members: any non-couple membership type (Single, Honorary - Single, ETCC Only - Single...), as matched to the roster.
+    var activeSingles = activeNow.filter(function (m) { return !R.isCouple(m); });
+    var seenS = {}, singlesOut = [];
+    var activeSingleSet = {}; activeSingles.forEach(function (m) { activeSingleSet[String(m.memberNumber)] = true; });
+    matched.forEach(function (m) { if (m && activeSingleSet[String(m.memberNumber)] && !seenS[m.memberNumber]) { seenS[m.memberNumber] = true; singlesOut.push(m); } });
+    singlesOut.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
     if (rows.length) view.appendChild(el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" }, [
-      oneLineCard(kpi("Members not logged in", num(rows.length), "members · % of active members"),
-        activeNow.length ? pct(rows.length, activeNow.length) : "")]));
+      oneLineCard(kpi("Single members not logged in", num(singlesOut.length), "members with a Single membership type · % of active Single members",
+        function () { openList("Single members not logged in", singlesOut); }),
+        activeSingles.length ? pct(singlesOut.length, activeSingles.length) : "")]));
     var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) nliCard.style.flex = "0 1 auto"; // a lone card: no wider than its number line
     // Families not logged in: households where NO active member has logged in, i.e. every active member of the household
     // (same primary member number) is on this report. A family is left out if either member has logged in.
