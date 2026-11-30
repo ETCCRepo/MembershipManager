@@ -942,26 +942,59 @@
     var d = state.nli || {};
     // Footer lines from ClubExpress (record count, page line) have no email or join date: not members.
     var rows = (d.rows || []).filter(function (r) { return String(r.email || "").trim() || String(r.joinDate || "").trim(); });
-    var byEmail = {}, hhByEmail = {};
-    (state.members || []).forEach(function (m) {
-      var e = String(m.email || "").trim().toLowerCase();
-      if (e) { (byEmail[e] = byEmail[e] || []).push(String(m.memberNumber || "")); if (m.household) hhByEmail[e] = m.household; }
-    });
-    // Households: a matched row counts as its roster household; an unmatched one as its own email (or name).
+    // Match each report row to ONE roster member, whose primary member number is its household. The report's Name is
+    // "Last, First (member number)". In order: (1) that member number, if the roster member's name agrees; then name +
+    // email + join date; name + email; name + join date; and last, email alone. A row that matches nobody counts as its own
+    // household.
+    function normName(t) { return String(t || "").toLowerCase().replace(/[^a-z]/g, ""); }
+    function isoOf(t) {
+      var x = String(t || "").trim(), m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(x);
+      if (m) return m[3] + "-" + ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+      m = /^(\d{4}-\d{2}-\d{2})/.exec(x);
+      return m ? m[1] : "";
+    }
+    function parseName(t) {
+      var x = String(t || ""), num = (/\((\d+)\)\s*$/.exec(x) || [])[1] || "";
+      x = x.replace(/\(\d+\)\s*$/, "").trim();
+      var parts = x.split(","), last = parts[0] || "", first = parts.slice(1).join(" ");
+      return { num: num, last: normName(last), first: normName(first) };
+    }
+    var roster = state.members || [], byNumber = {};
+    roster.forEach(function (m) { if (m.memberNumber) byNumber[String(m.memberNumber)] = m; });
+    function nameOk(m, pn) { return normName(m.lastName) === pn.last && (normName(m.firstName) === pn.first || pn.first.indexOf(normName(m.firstName)) === 0 || normName(m.firstName).indexOf(pn.first) === 0); }
+    function matchRow(r) {
+      var pn = parseName(r.name), em = String(r.email || "").trim().toLowerCase(), jd = isoOf(r.joinDate);
+      var byNum = pn.num && byNumber[pn.num];
+      if (byNum && nameOk(byNum, pn)) return byNum;
+      var tests = [
+        function (m) { return nameOk(m, pn) && em && String(m.email || "").toLowerCase() === em && jd && m.joinDate === jd; },
+        function (m) { return nameOk(m, pn) && em && String(m.email || "").toLowerCase() === em; },
+        function (m) { return nameOk(m, pn) && jd && m.joinDate === jd; },
+        function (m) { return em && String(m.email || "").toLowerCase() === em; }
+      ];
+      for (var i = 0; i < tests.length; i++) {
+        var hits = roster.filter(tests[i]);
+        if (hits.length === 1) return hits[0];
+        if (hits.length > 1 && i < 3) return hits[0];
+      }
+      return byNum || null;
+    }
+    var matched = rows.map(matchRow);
     var hh = {};
-    rows.forEach(function (r) { var e = String(r.email || "").trim().toLowerCase(); hh[hhByEmail[e] || ("x:" + (e || String(r.name || "").toLowerCase()))] = true; });
+    rows.forEach(function (r, i) { var m = matched[i]; hh[m ? "h:" + (m.household || m.memberNumber) : "x:" + (String(r.email || "").trim().toLowerCase() || String(r.name || "").toLowerCase())] = true; });
     var hhCount = Object.keys(hh).length;
     var header = ["Name", "Member #", "Email", "Phone", "Location", "Join Date", "Exp Date", "Last Renewal"];
+    var rowIndex = new Map(rows.map(function (r, i) { return [r, i]; }));
     function cells(r) {
-      var nums = byEmail[String(r.email || "").trim().toLowerCase()] || [];
-      return [r.name || "", nums.join(", "), r.email || "", r.phone || "", r.location || "", r.joinDate || "", r.expDate || "", r.lastRenewal || ""];
+      var m = matched[rowIndex.get(r)];
+      return [r.name || "", m ? String(m.memberNumber || "") : "", r.email || "", r.phone || "", r.location || "", r.joinDate || "", r.expDate || "", r.lastRenewal || ""];
     }
     function exportCsv() { download("members-not-logged-in.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
     // Percentages are of today's active membership (members / households, as on the Dashboard's Membership card).
     var activeNow = R.pool(state.members || [], { status: ["Active"] });
     if (rows.length) view.appendChild(el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" }, [
-      oneLineCard(kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households · % of active members/households (households matched to the roster by email)"),
+      oneLineCard(kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households · % of active members/households (each person matched to the roster by member number, name, email and join date; household = primary member number)"),
         activeNow.length ? pct(rows.length, activeNow.length) + "/" + pct(hhCount, R.householdTotal(activeNow)) : "")]));
     var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) nliCard.style.flex = "0 1 auto"; // a lone card: no wider than its number line
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
