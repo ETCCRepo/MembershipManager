@@ -559,7 +559,13 @@
      ["Renewed late", tm.late, "the month after the renewal period"],
      ["Renewed after expiring", tm.expired, "two or more months after the renewal period"]].forEach(function (c) {
       var card = kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); });
-      if (c[3]) card.querySelector(".kpi-value").appendChild(el("span", { text: " " + c[3], style: "margin-left:.4em" }));
+      if (c[3]) {
+        // Count and percentages on one line in the same font: keep the line whole and give the card two columns of room.
+        var v = card.querySelector(".kpi-value");
+        v.appendChild(el("span", { text: " " + c[3], style: "margin-left:.4em" }));
+        v.style.whiteSpace = "nowrap"; v.style.overflowWrap = "normal";
+        card.style.gridColumn = "span 2";
+      }
       tgrid.appendChild(card);
     });
     view.appendChild(el("h3", { class: "kpi-group", text: "This renewal year: renewals that run to " + L.formatDate(c.target) }));
