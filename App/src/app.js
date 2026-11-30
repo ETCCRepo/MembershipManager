@@ -535,6 +535,17 @@
     return out;
   }
 
+  // Renewals cards: count (and optional percentages) on one line in the card's big font; the label and note wrap inside
+  // the card. Used in a flex row so each card is at least as wide as its number line and the cards share the rest.
+  function oneLineCard(card, extra) {
+    var v = card.querySelector(".kpi-value");
+    if (extra) v.appendChild(el("span", { text: " " + extra, style: "margin-left:.4em" }));
+    v.style.whiteSpace = "nowrap"; v.style.overflowWrap = "normal";
+    [".kpi-label", ".kpi-sub"].forEach(function (sel) { var e = card.querySelector(sel); if (e) { e.style.width = "0"; e.style.minWidth = "100%"; } });
+    card.style.flex = "1 1 0"; card.style.minWidth = "max-content";
+    return card;
+  }
+
   function buildRenewalsView() {
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
@@ -542,14 +553,17 @@
     function byName(list) { return list.slice().sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "", undefined, { sensitivity: "base" }) || (x.firstName || "").localeCompare(y.firstName || "", undefined, { sensitivity: "base" }); }); }
     var rate = R.renewalRate(state.members, c, t); rate.renewed = byName(rate.renewed); rate.left = byName(rate.left); rate.pool = byName(rate.pool);
     var pctText = rate.pct === null ? "n/a" : (Math.round(rate.pct * 10) / 10) + "%";
-    var grid = el("div", { class: "kpi-grid" });
+    var grid = el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" });
     grid.appendChild(kpi("Renewal start", L.formatDate(c.start), t < c.start ? "opens in " + R.daysBetween(t, c.start) + " days" : t <= c.end ? "window open now" : "window closed"));
     grid.appendChild(kpi("Renewal end", L.formatDate(c.end), "memberships expire this day"));
     // Active members who joined after the cutoff: renewed automatically, so outside the renewal pool.
     var autoRenewed = byName(R.pool(state.members, { status: ["Active"] }).filter(function (m) { return (m.joinDate || "") > c.cutoff; }));
     grid.appendChild(kpi("New member auto renewal start date", L.formatDate(c.cutoff), "joined after this date: renewed automatically (" + mmhh(autoRenewed) + ")", function () { openList("New member auto renewal — joined after " + L.formatDate(c.cutoff), autoRenewed); }));
     grid.appendChild(kpi("Renewal start count", mmhh(rate.pool), "members in the renewal pool", function () { openList("Renewal start count — members in the renewal pool", rate.pool); }));
-    grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
+    grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool · % of members/families in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
+    [].forEach.call(grid.children, function (card, i) {
+      oneLineCard(card, i === grid.children.length - 1 ? pct(rate.left.length, rate.pool.length) + "/" + pct(R.householdTotal(rate.left), R.householdTotal(rate.pool)) : "");
+    });
     view.appendChild(grid);
     // When active members last renewed, relative to the renewal period (from the roster's last renewal date).
     var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, c);
@@ -564,12 +578,7 @@
      ["Renewed after expiring", tm.expired, "two or more months after the renewal period · % of members/families in the renewal pool", poolPct(tm.expired)],
      ["Never renewed", neverRenewed, "in the renewal pool with no renewal date on record · % of members/families in the renewal pool", poolPct(neverRenewed)]].forEach(function (c) {
       var card = kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); });
-      var v = card.querySelector(".kpi-value");
-      if (c[3]) v.appendChild(el("span", { text: " " + c[3], style: "margin-left:.4em" }));
-      // Count and percentages stay on one line in the same font; the label and note wrap inside the card's width.
-      v.style.whiteSpace = "nowrap"; v.style.overflowWrap = "normal";
-      [".kpi-label", ".kpi-sub"].forEach(function (sel) { var e = card.querySelector(sel); if (e) { e.style.width = "0"; e.style.minWidth = "100%"; } });
-      card.style.flex = "1 1 0"; card.style.minWidth = "max-content";
+      oneLineCard(card, c[3]);
       tgrid.appendChild(card);
     });
     view.appendChild(el("h3", { class: "kpi-group", text: "This renewal year: renewals that run to " + L.formatDate(c.target) }));
