@@ -555,10 +555,12 @@
     var tm = renewalTiming(R.pool(state.members, { status: ["Active"] }), function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, c);
     var tgrid = el("div", { class: "kpi-grid" });
     [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
-     ["Renewed during the renewal period", tm.during, "on time · " + pct(tm.during.length, rate.pool.length) + "/" + pct(R.householdTotal(tm.during), R.householdTotal(rate.pool)) + " of members/families in the renewal pool"],
+     ["Renewed during the renewal period", tm.during, "on time · % of members/families in the renewal pool", pct(tm.during.length, rate.pool.length) + "/" + pct(R.householdTotal(tm.during), R.householdTotal(rate.pool))],
      ["Renewed late", tm.late, "the month after the renewal period"],
      ["Renewed after expiring", tm.expired, "two or more months after the renewal period"]].forEach(function (c) {
-      tgrid.appendChild(kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); }));
+      var card = kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); });
+      if (c[3]) card.querySelector(".kpi-value").appendChild(el("span", { text: " " + c[3], style: "font-size:.6em;font-weight:600;color:var(--muted,#667085);margin-left:.4em" }));
+      tgrid.appendChild(card);
     });
     view.appendChild(el("h3", { class: "kpi-group", text: "This renewal year: renewals that run to " + L.formatDate(c.target) }));
     view.appendChild(tgrid);
