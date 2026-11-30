@@ -1489,15 +1489,17 @@
     [rStart.month, rStart.day, rEnd.month, rEnd.day, rAuto.month, rAuto.day, rSnap.month, rSnap.day].forEach(function (x) { x.addEventListener("change", rPreview); });
     // Each year from 2024 can have its own start and end (past years may have differed); a year left on the
     // general dates above is not stored.
-    var yearRows = [], yearBox = el("div"), addYearBtn = el("button", { class: "btn", type: "button" });
+    var yearRows = [], yearBox = el("div"), addYearBtn = el("button", { class: "btn primary", type: "button", style: "margin:6px 0 12px" });
     function addYearRow(yy) {
       var yo = state.settings.renewalYears[yy] || {}, r = { year: yy, start: mdPicker(yy + " renewals start", yo.start || state.settings.renewalStart), end: mdPicker(yy + " renewals end", yo.end || state.settings.renewalEnd) };
       yearRows.push(r);
       yearBox.appendChild(el("div", {}, [r.start.row, r.end.row]));
       addYearBtn.textContent = "Add " + (yy + 1) + " renewal dates";
     }
-    // 2025 through this year; the button adds the next year (dates saved for a later year are dropped on save unless it is added).
+    // The button adds the next year; press Save renewal dates to keep it.
+    // Rows run from 2025 through this year, or through the latest year that has saved dates (e.g. next year, once added).
     var lastYear = Number(today().slice(0, 4));
+    Object.keys(state.settings.renewalYears || {}).forEach(function (y) { if (Number(y) > lastYear) lastYear = Number(y); });
     for (var yy = 2025; yy <= lastYear; yy++) addYearRow(yy);
     addYearBtn.addEventListener("click", function () { addYearRow(yearRows[yearRows.length - 1].year + 1); });
     var rSave = el("button", { class: "btn primary", type: "submit" }, ["Save renewal dates"]);
