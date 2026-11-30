@@ -997,6 +997,27 @@
       oneLineCard(kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households · % of active members/households (each person matched to the roster by member number, name, email and join date; household = primary member number)"),
         activeNow.length ? pct(rows.length, activeNow.length) + "/" + pct(hhCount, R.householdTotal(activeNow)) : "")]));
     var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) nliCard.style.flex = "0 1 auto"; // a lone card: no wider than its number line
+    // Families not logged in: households where NO active member has logged in, i.e. every active member of the household
+    // (same primary member number) is on this report. A family is left out if either member has logged in.
+    var notIn = {};
+    matched.forEach(function (m) { if (m) notIn[String(m.memberNumber)] = true; });
+    var famMembers = {};
+    activeNow.forEach(function (m) { var k = String(m.household || m.memberNumber); (famMembers[k] = famMembers[k] || []).push(m); });
+    var famList = [];
+    Object.keys(famMembers).forEach(function (k) {
+      var ms = famMembers[k];
+      if (ms.every(function (m) { return notIn[String(m.memberNumber)]; })) famList = famList.concat(ms);
+    });
+    famList = famList.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
+    if (rows.length) {
+      var famCard = oneLineCard(kpi("Families not logged in", num(famList.length) + "/" + num(R.householdTotal(famList)),
+        "members/families · % of active members/families · a family where any member has logged in is left out",
+        function () { openList("Families not logged in (no member of the family has logged in)", famList); }),
+        activeNow.length ? pct(famList.length, activeNow.length) + "/" + pct(R.householdTotal(famList), R.householdTotal(activeNow)) : "");
+      famCard.style.flex = "0 1 auto";
+      view.querySelector(".kpi-grid").appendChild(famCard);
+    }
+
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
