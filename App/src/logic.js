@@ -19,6 +19,7 @@
     { key: "status", label: "Status" },
     { key: "joinDate", label: "Join Date", date: true },
     { key: "expirationDate", label: "Expiration Date", date: true },
+    { key: "lastRenewalDate", label: "Last Renewal", date: true },
     { key: "email", label: "Email" },
     { key: "phone", label: "Phone" },
     { key: "address", label: "Address" },
