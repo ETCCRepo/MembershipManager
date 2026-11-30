@@ -1010,10 +1010,10 @@
     });
     famList = famList.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
     if (rows.length) {
-      var famCard = oneLineCard(kpi("Families not logged in", num(famList.length) + "/" + num(R.householdTotal(famList)),
-        "members/families · % of active members/families · a family where any member has logged in is left out",
+      var famCard = oneLineCard(kpi("Families not logged in", num(R.householdTotal(famList)),
+        "families · % of active families · a family where any member has logged in is left out",
         function () { openList("Families not logged in (no member of the family has logged in)", famList); }),
-        activeNow.length ? pct(famList.length, activeNow.length) + "/" + pct(R.householdTotal(famList), R.householdTotal(activeNow)) : "");
+        activeNow.length ? pct(R.householdTotal(famList), R.householdTotal(activeNow)) : "");
       famCard.style.flex = "0 1 auto";
       view.querySelector(".kpi-grid").appendChild(famCard);
     }
