@@ -557,8 +557,7 @@
     [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
      ["Renewed during the renewal period", tm.during, "on time"],
      ["Renewed late", tm.late, "the month after the renewal period"],
-     ["Renewed after expiring", tm.expired, "two or more months after the renewal period"],
-     ["No renewal on record", tm.unknown, "no last renewal date (e.g. not renewed since joining)"]].forEach(function (c) {
+     ["Renewed after expiring", tm.expired, "two or more months after the renewal period"]].forEach(function (c) {
       tgrid.appendChild(kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); }));
     });
     view.appendChild(el("h3", { class: "kpi-group", text: "This renewal year: renewals that run to " + L.formatDate(c.target) }));
