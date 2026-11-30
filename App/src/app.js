@@ -933,8 +933,7 @@
     function exportCsv() { download("members-not-logged-in.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
     if (rows.length) view.appendChild(el("div", { class: "kpi-grid" }, [
-      kpi("Members not logged in", rows.length, "people on ClubExpress's report"),
-      kpi("Households not logged in", hhCount, "matched to the roster by email")]));
+      kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households (households matched to the roster by email)")]));
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
