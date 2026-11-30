@@ -241,7 +241,8 @@
   function listColumns() {
     return [["Name", memberLine], ["Member #", function (m) { return m.memberNumber; }], ["Type", function (m) { return m.membershipType; }],
       ["Status", function (m) { return m.status; }], ["Joined", function (m) { return m.joinDate ? L.formatDate(m.joinDate) : m.joinDateRaw || ""; }],
-      ["Expires", function (m) { return m.expirationDate ? L.formatDate(m.expirationDate) : ""; }], ["City", function (m) { return m.city; }]];
+      ["Expires", function (m) { return m.expirationDate ? L.formatDate(m.expirationDate) : ""; }],
+      ["Renewed", function (m) { return m.lastRenewalDate ? L.formatDate(m.lastRenewalDate) : ""; }], ["City", function (m) { return m.city; }]];
   }
 
   // Click-through: the members behind a number or a chart segment.
