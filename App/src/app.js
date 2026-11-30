@@ -874,11 +874,15 @@
     var view = el("div", { class: "view" });
     var d = state.nli || {};
     var rows = d.rows || [];
-    var byEmail = {};
+    var byEmail = {}, hhByEmail = {};
     (state.members || []).forEach(function (m) {
       var e = String(m.email || "").trim().toLowerCase();
-      if (e) (byEmail[e] = byEmail[e] || []).push(String(m.memberNumber || ""));
+      if (e) { (byEmail[e] = byEmail[e] || []).push(String(m.memberNumber || "")); if (m.household) hhByEmail[e] = m.household; }
     });
+    // Households: a matched row counts as its roster household; an unmatched one as its own email (or name).
+    var hh = {};
+    rows.forEach(function (r) { var e = String(r.email || "").trim().toLowerCase(); hh[hhByEmail[e] || ("x:" + (e || String(r.name || "").toLowerCase()))] = true; });
+    var hhCount = Object.keys(hh).length;
     var header = ["Name", "Member #", "Email", "Phone", "Location", "Join Date", "Exp Date", "Last Renewal"];
     function cells(r) {
       var nums = byEmail[String(r.email || "").trim().toLowerCase()] || [];
@@ -886,6 +890,9 @@
     }
     function exportCsv() { download("members-not-logged-in.csv", I.toCsv(header, rows.map(cells))); }
     view.appendChild(el("div", { class: "toolbar" }, [el("span", { class: "count", text: rows.length + " member" + (rows.length === 1 ? "" : "s") + " have not logged in to the club website" + (d.importedAt ? " · from ClubExpress " + fmtDateTime(d.importedAt) : "") }), el("span", { class: "spacer" })].concat(reportButtons("notloggedin", exportCsv))));
+    if (rows.length) view.appendChild(el("div", { class: "kpi-grid" }, [
+      kpi("Members not logged in", rows.length, "people on ClubExpress's report"),
+      kpi("Households not logged in", hhCount, "matched to the roster by email")]));
     if (d.error) view.appendChild(el("div", { class: "errors", text: d.error + (d.errorAt ? " (" + fmtDateTime(d.errorAt) + "). The list below is from the last successful import." : "") }));
     if (!rows.length) { view.appendChild(el("div", { class: "panel empty-state", text: "No list yet. The daily sync brings in ClubExpress's \"Members who have not logged in\" report after the roster." })); return view; }
     view.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
