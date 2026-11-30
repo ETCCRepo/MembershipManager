@@ -546,7 +546,6 @@
     // Active members who joined after the cutoff: renewed automatically, so outside the renewal pool.
     var autoRenewed = byName(R.pool(state.members, { status: ["Active"] }).filter(function (m) { return (m.joinDate || "") > c.cutoff; }));
     grid.appendChild(kpi("New member auto renewal start date", L.formatDate(c.cutoff), "joined after this date: renewed automatically (" + mmhh(autoRenewed) + ")", function () { openList("New member auto renewal — joined after " + L.formatDate(c.cutoff), autoRenewed); }));
-    grid.appendChild(kpi("Renewed", pctText, mmhh(rate.renewed) + " of " + mmhh(rate.pool) + " (expire " + L.formatDate(c.target) + " or later)", function () { openList("Renewed — expire " + L.formatDate(c.target) + " or later", rate.renewed); }));
     grid.appendChild(kpi("Renewal start count", mmhh(rate.pool), "members in the renewal pool", function () { openList("Renewal start count — members in the renewal pool", rate.pool); }));
     grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
     view.appendChild(grid);
