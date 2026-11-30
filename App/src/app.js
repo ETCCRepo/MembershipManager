@@ -1016,9 +1016,9 @@
     });
     famList = famList.sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "") || (x.firstName || "").localeCompare(y.firstName || ""); });
     if (rows.length) {
-      var famCard = oneLineCard(kpi("Couples not logged in", num(R.householdTotal(famList)),
-        "neither member logged in · % of " + num(R.householdTotal(activeCouples)) + " active couples (" + num(activeCouples.length) + " members)",
-        function () { openList("Couples not logged in (neither member has logged in)", famList); }),
+      var famCard = oneLineCard(kpi("Households not logged in", num(R.householdTotal(famList)),
+        "neither member logged in · % of " + num(R.householdTotal(activeCouples)) + " active households (" + num(activeCouples.length) + " members)",
+        function () { openList("Households not logged in (neither member has logged in)", famList); }),
         activeCouples.length ? pct(R.householdTotal(famList), R.householdTotal(activeCouples)) : "");
       famCard.style.flex = "0 1 auto"; famCard.style.width = "340px";
       view.querySelector(".kpi-grid").appendChild(famCard);
