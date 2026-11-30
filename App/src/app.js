@@ -994,8 +994,8 @@
     // Percentages are of today's active membership (members / households, as on the Dashboard's Membership card).
     var activeNow = R.pool(state.members || [], { status: ["Active"] });
     if (rows.length) view.appendChild(el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" }, [
-      oneLineCard(kpi("Not logged in", num(rows.length) + "/" + num(hhCount), "members/households · % of active members/households (each person matched to the roster by member number, name, email and join date; household = primary member number)"),
-        activeNow.length ? pct(rows.length, activeNow.length) + "/" + pct(hhCount, R.householdTotal(activeNow)) : "")]));
+      oneLineCard(kpi("Members not logged in", num(rows.length), "members · % of active members"),
+        activeNow.length ? pct(rows.length, activeNow.length) : "")]));
     var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) nliCard.style.flex = "0 1 auto"; // a lone card: no wider than its number line
     // Families not logged in: households where NO active member has logged in, i.e. every active member of the household
     // (same primary member number) is on this report. A family is left out if either member has logged in.
