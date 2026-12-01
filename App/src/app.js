@@ -443,6 +443,45 @@
     return "Data last changed " + fmtDateTime(state.importedAt) + src + (sy && !sy.bad ? " · " + sy.text : "");
   }
 
+  // "New members / households by month" (last 12 months): shown on the Dashboard and the Members tab.
+  function appendNewByMonthCharts(charts, pool, suspect, lineMembers, height, lineHouseholds) {
+    var p12 = R.period("12m", today(), "rolling"), vH = state.view === "households", noun = viewNoun();
+    var months = vH ? R.householdsMonthly(pool, p12.start, p12.end, suspect) : chartRows(R.monthlyNew(pool, p12.start, p12.end, suspect));
+    // Name any bulk-load dates inside the 12 months, so an empty month is not read as "nobody joined".
+    var bulkDates = Object.keys(suspect).filter(function (d) { return d >= p12.start && d <= p12.end; }).sort().map(function (d) { return L.formatDate(d); });
+    var bulkNote = bulkDates.length ? " Left out as bulk-load dates: " + bulkDates.join(", ") + "." : "";
+    charts.appendChild(chartPanel("New " + noun + " by month (last 12 months)", ((vH ? lineHouseholds : lineMembers) ? C.line : C.bar)(months, {
+      height: height,
+      ariaLabel: "New " + noun + " by month", onSelect: function (d) { openList("New members — " + d.label, d.members); }
+    }), (vH ? "A household is everyone who shares a primary member number." : "Click a " + (lineMembers ? "point" : "bar") + " to see who joined.") + bulkNote, function () { openChartPage(vH ? "hnew" : "new"); }));
+    if (state.view === "both") charts.appendChild(chartPanel("New households by month (last 12 months)", (lineHouseholds ? C.line : C.bar)(R.householdsMonthly(pool, p12.start, p12.end, suspect), { ariaLabel: "New households by month", onSelect: function (d) { openList("New members — " + d.label, d.members); } }),
+      "A household is everyone who shares a primary member number.", function () { openChartPage("hnew"); }));
+  }
+
+  // "Membership and growth" cards: all three on the Members tab; the Dashboard shows only Membership (totalOnly). "Month" is the club's meeting month
+  // (Wednesday after the first Tuesday through the next first Tuesday), the same one the Monthly Meeting tab uses.
+  function appendGrowthCards(growth, pool, suspect, totalOnly) {
+    var t = today(), active = pool.filter(R.isActive);
+    var mp = R.meetingPeriods(t, 2), mLast = mp.filter(function (x) { return x.completed; })[0], mNow = mp.filter(function (x) { return x.inProgress; })[0];
+    function newBetween(a, b) { return R.newMembers(pool, a, b, suspect).members; }
+    function newIn(key) { var p = R.period(key, t, "rolling"); return newBetween(p.start, p.end); }
+    var last = newBetween(mLast.start, mLast.end), nNow = mNow.start <= t ? newBetween(mNow.start, t) : [];
+    growth.appendChild(kpi("Membership", mmhh(active), "today", function () { openList("Membership (active members)", active); }));
+    if (totalOnly) return;
+    growth.appendChild(kpi("New this month so far", mmhh(nNow), mNow.start <= t ? L.formatDate(mNow.start) + " to today · meeting " + L.formatDate(mNow.end) : "month begins " + L.formatDate(mNow.start), function () { openList("New members — this month so far", nNow, mNow.start <= t ? L.formatDate(mNow.start) + " to today" : ""); }));
+    growth.appendChild(kpi("New last month", mmhh(last), mLast.label + " · 3 months " + mmhh(newIn("3m")) + " · year " + mmhh(newIn("12m")), function () { openList("New members — last month", last, mLast.label); }));
+  }
+
+  // The overview charts on the Members tab: new by month, households by type, total over time (each opens a full page).
+  function appendOverviewCharts(charts, pool, suspect) {
+    var active = pool.filter(R.isActive), vH = state.view === "households", vM = state.view === "members";
+    appendNewByMonthCharts(charts, pool, suspect, true, undefined, true);
+    if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
+      "A household is everyone who shares a primary member number.", function () { openChartPage("htype"); }));
+    charts.appendChild(chartPanel(vH ? "Total households over time" : "Total membership over time", totalsNode(totalsData("12m", active), state.view, 260),
+      "Today's " + viewNoun() + " by recorded join date. Click for all periods.", function () { openChartPage("tot"); }));
+  }
+
   function buildDashboardView() {
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
@@ -454,13 +493,6 @@
     if (sy && sy.bad) view.appendChild(el("div", { class: "errors", text: sy.text }));
 
     // Five cards: where we are, what's new, and the renewal picture.
-    function newIn(key) { var p = R.period(key, t, "rolling"); return { p: p, list: R.newMembers(pool, p.start, p.end, suspect).members }; }
-    // "Month" here is the club's meeting month (Wednesday after the first Tuesday through the next first
-    // Tuesday), the same one the Monthly Meeting tab uses, so both pages show the same numbers.
-    var mp = R.meetingPeriods(t, 2), mLast = mp.filter(function (x) { return x.completed; })[0], mNow = mp.filter(function (x) { return x.inProgress; })[0];
-    function newBetween(a, b) { return R.newMembers(pool, a, b, suspect).members; }
-    var n1 = { p: mLast, list: newBetween(mLast.start, mLast.end) }, n3 = newIn("3m"), n12 = newIn("12m");
-    var nNow = mNow.start <= t ? newBetween(mNow.start, t) : [];
     var rs = R.renewalStatus(pool, t, renewalCfg());
     // Renewed / Left to renew are for this year's renewal (same pool and dates as the Renewals tab).
     var rcfg = renewalCfg(), rw = R.renewalWindow(t, rcfg), rc = R.cycleForYear(rw.open ? +rw.start.slice(0, 4) : +t.slice(0, 4), rcfg);
@@ -470,35 +502,35 @@
     var renewedAll = rr.renewed.concat(autoNew.filter(function (m) { return rr.renewed.indexOf(m) === -1; }))
       .sort(function (x, y) { return (x.joinDate || "") < (y.joinDate || "") ? -1 : (x.joinDate || "") > (y.joinDate || "") ? 1 : memberLine(x).localeCompare(memberLine(y)); });
     var growth = el("div", { class: "kpi-grid" }), grid = el("div", { class: "kpi-grid" });
-    growth.appendChild(kpi("Membership", mmhh(active), "today", function () { openList("Membership (active members)", active); }));
-    growth.appendChild(kpi("New this month so far", mmhh(nNow), mNow.start <= t ? L.formatDate(mNow.start) + " to today · meeting " + L.formatDate(mNow.end) : "month begins " + L.formatDate(mNow.start), function () { openList("New members — this month so far", nNow, mNow.start <= t ? L.formatDate(mNow.start) + " to today" : ""); }));
-    growth.appendChild(kpi("New last month", mmhh(n1.list), n1.p.label + " · 3 months " + mmhh(n3.list) + " · year " + mmhh(n12.list), function () { openList("New members — last month", n1.list, n1.p.label); }));
+    appendGrowthCards(growth, pool, suspect, true);
     grid.appendChild(kpi("Renewed", mmhh(renewedAll), "expire " + tgt + " or later · includes " + mmhh(autoNew) + " new since " + L.formatDate(rc.cutoff), function () { openList("Renewed — expire " + tgt + " or later, or joined after " + L.formatDate(rc.cutoff), renewedAll); }));
     grid.appendChild(kpi("Left to renew", mmhh(rr.left), windowText(rw, t), function () { openList("Left to renew — expire before " + tgt, rr.left); }));
     grid.appendChild(kpi("Expired", mmhh(rs.expired), "past expiration date", function () { openList("Expired — expiration date before today", rs.expired); }));
+    // Copy of the Renewals tab's "Renewed during the renewal period" card (same pool, figures and click-through).
+    var rrAll = R.renewalRate(state.members, rc, t);
+    var during = renewalTiming(rrAll.pool, function (m) { return m.lastRenewalDate; }, function (m) { return m.expirationDate; }, rc).during
+      .sort(function (x, y) { return (x.lastName || "").localeCompare(y.lastName || "", undefined, { sensitivity: "base" }) || (x.firstName || "").localeCompare(y.firstName || "", undefined, { sensitivity: "base" }); });
+    var renewals = el("div", { class: "kpi-grid", style: "display:flex;flex-wrap:wrap" });
+    var duringCard = oneLineCard(kpi("Renewed during the renewal period", mmhh(during), "on time · % of members/households in the renewal pool", function () { openList("Renewed during the renewal period", during); }),
+      pct(during.length, rrAll.pool.length) + "/" + pct(R.householdTotal(during), R.householdTotal(rrAll.pool)));
+    duringCard.style.flex = "0 0 auto";
+    renewals.appendChild(duringCard);
+    // Copy of the Renewals tab's "% of members renewed" chart, under the card.
+    var r1 = function (x) { return Math.round(x * 10) / 10; };
+    var pts = R.renewalSeries(state.snapshots, rc, t).map(function (p) { return { date: p.date, count: r1(p.pct), tip: L.formatDate(p.date) + ": " + r1(p.pct) + "% (" + p.renewed + " of " + p.pool + ")" }; });
+    if (rrAll.pct !== null && t >= rc.start) pts = pts.filter(function (p) { return p.date !== t; }).concat([{ date: t, count: r1(rrAll.pct), tip: L.formatDate(t) + " (today): " + r1(rrAll.pct) + "% (" + rrAll.renewed.length + " of " + rrAll.pool.length + ")" }]);
+    var renewalCol = el("div", {}, [renewals, chartPanel("% of members renewed, " + L.formatDate(rc.start) + " to " + L.formatDate(rc.end),
+      C.timeLine([{ name: "% renewed", points: pts }], { start: rc.start, end: rc.end > t ? rc.end : t, emptyText: t < rc.start ? "Renewals open " + L.formatDate(rc.start) + "; the line starts then." : undefined, ariaLabel: "Percent of members renewed over time" }),
+      "One point per saved import this cycle, plus today. The trend fills in as daily imports are saved; earlier days were not recorded.")]);
+    // A copy of the new-by-month chart (the first of the pair) under the Membership card.
+    var underCount = el("div");
+    appendNewByMonthCharts(underCount, pool, suspect, true, 300); // same height as the "% of members renewed" chart beside it
+    var growthCol = el("div", {}, [growth, underCount.firstChild]);
     if (state.view === "both") view.appendChild(el("div", { class: "hint kpi-key", text: "Figures are members / households." }));
-    view.appendChild(el("div", { class: "kpi-groups" }, [["Membership and growth", growth]].map(function (g) {
+    view.appendChild(el("div", { class: "kpi-groups" }, [["Membership and growth", growthCol], ["Renewals", renewalCol]].map(function (g) {
       return el("div", {}, [el("h3", { class: "kpi-group", text: g[0] }), g[1]]);
     })));
 
-    // Four charts at most (each opens a full page), two to a row: growth first, then makeup and totals.
-    var p12 = R.period("12m", t, "rolling");
-    var vH = state.view === "households", vM = state.view === "members", noun = viewNoun();
-    var months = vH ? R.householdsMonthly(pool, p12.start, p12.end, suspect) : chartRows(R.monthlyNew(pool, p12.start, p12.end, suspect));
-    var charts = el("div", { class: "chart-grid two" });
-    // Name any bulk-load dates inside the 12 months, so an empty month is not read as "nobody joined".
-    var bulkDates = Object.keys(suspect).filter(function (d) { return d >= p12.start && d <= p12.end; }).sort().map(function (d) { return L.formatDate(d); });
-    var bulkNote = bulkDates.length ? " Left out as bulk-load dates: " + bulkDates.join(", ") + "." : "";
-    charts.appendChild(chartPanel("New " + noun + " by month (last 12 months)", C.bar(months, {
-      ariaLabel: "New " + noun + " by month", onSelect: function (d) { openList("New members — " + d.label, d.members); }
-    }), (vH ? "A household is everyone who shares a primary member number." : "Click a bar to see who joined.") + bulkNote, function () { openChartPage(vH ? "hnew" : "new"); }));
-    if (state.view === "both") charts.appendChild(chartPanel("New households by month (last 12 months)", C.bar(R.householdsMonthly(pool, p12.start, p12.end, suspect), { ariaLabel: "New households by month", onSelect: function (d) { openList("New members — " + d.label, d.members); } }),
-      "A household is everyone who shares a primary member number.", function () { openChartPage("hnew"); }));
-    if (!vM) charts.appendChild(chartPanel("Households by membership type", C.bar(R.householdsByType(active), { ariaLabel: "Households by membership type", onSelect: function (d) { openList("Households: " + d.label, d.members); } }),
-      "A household is everyone who shares a primary member number.", function () { openChartPage("htype"); }));
-    charts.appendChild(chartPanel(vH ? "Total households over time" : "Total membership over time", totalsNode(totalsData("12m", active), state.view, 260),
-      "Today's " + viewNoun() + " by recorded join date. Click for all periods.", function () { openChartPage("tot"); }));
-    view.appendChild(charts);
     view.appendChild(caveats(pool));
     return view;
   }
@@ -560,7 +592,7 @@
     var autoRenewed = byName(R.pool(state.members, { status: ["Active"] }).filter(function (m) { return (m.joinDate || "") > c.cutoff; }));
     grid.appendChild(kpi("New member auto renewal start date", L.formatDate(c.cutoff), "joined after this date: renewed automatically (" + mmhh(autoRenewed) + ")", function () { openList("New member auto renewal — joined after " + L.formatDate(c.cutoff), autoRenewed); }));
     grid.appendChild(kpi("Renewal start count", mmhh(rate.pool), "members in the renewal pool", function () { openList("Renewal start count — members in the renewal pool", rate.pool); }));
-    grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool · % of members/families in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
+    grid.appendChild(kpi("Left to renew", mmhh(rate.left), "in the renewal pool · % of members/households in the renewal pool", function () { openList("Left to renew — expire before " + L.formatDate(c.target), rate.left); }));
     [].forEach.call(grid.children, function (card, i) {
       oneLineCard(card, i === grid.children.length - 1 ? pct(rate.left.length, rate.pool.length) + "/" + pct(R.householdTotal(rate.left), R.householdTotal(rate.pool)) : "");
     });
@@ -575,9 +607,9 @@
     var neverRenewed = rate.pool.filter(function (m) { return !String(m.lastRenewalDate || "").trim(); });
     function poolPct(list) { return pct(list.length, rate.pool.length) + "/" + pct(R.householdTotal(list), R.householdTotal(rate.pool)); }
     [["New member auto renewal", autoRenewed, "joined after " + L.formatDate(c.cutoff) + ": renewed automatically"],
-     ["Renewed during the renewal period", tm.during, "on time · % of members/families in the renewal pool", poolPct(tm.during)],
-     ["Renewed late", tm.late, "the month after the renewal period · % of members/families in the renewal pool", poolPct(tm.late)],
-     ["Renewed after expiring", tm.expired, "two or more months after the renewal period · % of members/families in the renewal pool", poolPct(tm.expired)]].forEach(function (c) {
+     ["Renewed during the renewal period", tm.during, "on time · % of members/households in the renewal pool", poolPct(tm.during)],
+     ["Renewed late", tm.late, "the month after the renewal period · % of members/households in the renewal pool", poolPct(tm.late)],
+     ["Renewed after expiring", tm.expired, "two or more months after the renewal period · % of members/households in the renewal pool", poolPct(tm.expired)]].forEach(function (c) {
       var card = kpi(c[0], mmhh(c[1]), c[2], function () { openList(c[0], byName(c[1])); });
       oneLineCard(card, c[3]);
       tgrid.appendChild(card);
@@ -830,6 +862,16 @@
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
     if (state.importedAt) view.appendChild(el("div", { class: "loadedinfo", text: "Last imported " + fmtDateTime(state.importedAt) + " · " + state.members.length + " records" }));
+    // Whole-club "Membership and growth" cards, as on the Dashboard.
+    var growth = el("div", { class: "kpi-grid" });
+    appendGrowthCards(growth, R.pool(state.members, { status: ["Active"] }), R.suspectJoinDates(state.members));
+    if (state.view === "both") view.appendChild(el("div", { class: "hint kpi-key", text: "Figures are members / households." }));
+    view.appendChild(el("h3", { class: "kpi-group", text: "Membership and growth" }));
+    view.appendChild(growth);
+    // Whole-club charts, as on the Dashboard: the filters below do not change them.
+    var newCharts = el("div", { class: "chart-grid two" });
+    appendOverviewCharts(newCharts, R.pool(state.members, { status: ["Active"] }), R.suspectJoinDates(state.members));
+    view.appendChild(newCharts);
     view.appendChild(filterBar(false));
     var search = el("input", { type: "search", placeholder: "Search name, number, email, city…", value: state.search, "aria-label": "Search members" });
     var countEl = el("span", { class: "count" });
@@ -1001,8 +1043,8 @@
         function () { openList("Single members not logged in", singlesOut); }),
         activeSingles.length ? pct(singlesOut.length, activeSingles.length) : "")]));
     var nliCard = view.querySelector(".kpi-grid .kpi"); if (nliCard) { nliCard.style.flex = "0 1 auto"; nliCard.style.width = "340px"; } // wide enough that title and note take one or two lines
-    // Families not logged in: households where NO active member has logged in, i.e. every active member of the household
-    // (same primary member number) is on this report. A family is left out if either member has logged in.
+    // Households not logged in: households where NO active member has logged in, i.e. every active member of the household
+    // (same primary member number) is on this report. A household is left out if either member has logged in.
     var notIn = {};
     matched.forEach(function (m) { if (m) notIn[String(m.memberNumber)] = true; });
     var famMembers = {};

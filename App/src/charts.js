@@ -95,7 +95,8 @@
       svg.appendChild(s("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, class: "chart-grid" }));
       svg.appendChild(s("text", { x: m.l - 6, y: y + 4, "text-anchor": "end", class: "chart-axis" }, fmt(v)));
     }
-    var xs = points.map(function (p, i) { return m.l + (points.length === 1 ? iw / 2 : iw * i / (points.length - 1)); });
+    // Inset the end points so their values and month labels clear the y axis and the right edge.
+    var inset = 34, xs = points.map(function (p, i) { return m.l + (points.length === 1 ? iw / 2 : inset + (iw - 2 * inset) * i / (points.length - 1)); });
     var ys = points.map(function (p) { return m.t + ih - ih * ((p.count - min) / (max - min)); });
     if (points.length > 1) svg.appendChild(s("polyline", { points: xs.map(function (x, i) { return x + "," + ys[i]; }).join(" "), fill: "none", stroke: COLORS[1], "stroke-width": 2.5, "stroke-linejoin": "round" }));
     points.forEach(function (p, i) {
@@ -105,7 +106,7 @@
       g.appendChild(c);
       g.appendChild(s("text", { x: xs[i], y: ys[i] - 10, "text-anchor": "middle", class: "chart-value" }, fmt(p.count)));
       var every = Math.ceil(points.length / 8);
-      if (i % every === 0 || i === points.length - 1) g.appendChild(s("text", { x: xs[i], y: H - m.b + 18, "text-anchor": "middle", class: "chart-axis" }, p.label));
+      if ((i % every === 0 && points.length - 1 - i >= every) || i === points.length - 1) g.appendChild(s("text", { x: xs[i], y: H - m.b + 18, "text-anchor": "middle", class: "chart-axis" }, p.label));
       activate(g, p, opts.onSelect);
       g.setAttribute("aria-label", p.label + ": " + fmt(p.count));
       svg.appendChild(g);

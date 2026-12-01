@@ -340,6 +340,8 @@ table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px
 .kpi-key { margin: 0 0 4px; }
 .kpi-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 620px), 1fr)); gap: 0 24px; }
 .kpi-groups > div { min-width: 0; }
+/* Dashboard: the cards at the top of the two columns are the same height, so the charts below line up. */
+.kpi-groups .kpi { min-height: 138px; width: 260px; max-width: 100%; box-sizing: border-box; }
 .kpi-group { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .chart-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
 .loadedinfo.dash-status { text-align: right; margin: -2px 0 6px; }
