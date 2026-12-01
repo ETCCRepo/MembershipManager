@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-11-30 — daily sync now also imports ClubExpress "Members who have not logged in" (visible Chrome window) into a new Not Logged In tab; Renewals tab reworked; households = distinct primary member number; checkpoint v2026.11.30.19.01 (pushed `bc9024d`)
+**Last updated:** 2026-12-01 — Dashboard simplified (membership + renewals columns), Members tab got growth cards and four charts, "families" wording became "households"; checkpoint v2026.12.01.07.52 deployed and committed (`61c7ad7`), **push blocked by 403**
 
 ## What this is
 
@@ -22,6 +22,15 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-12-01 — Dashboard and Members tab reorganized (checkpoint v2026.12.01.07.52, commit `61c7ad7`)
+- **State at wrap-up:** live build = **v2026.12.01.07.52** (= `App/version.json`) = commit `61c7ad7`; no undeployed code. 81 Node tests pass; no PHP changed. **`git push` failed with 403** (stored login `BWERepo`), so GitHub is behind. Pushing once with the `ETCCRepo` token from `gh` needs the owner's explicit OK (asked, not yet answered). None of today's layout changes were viewed in a browser by Claude (a `file://` preview was blocked by the permission check); the owner reviewed some by screenshot, but not the last fixes (card widths, month labels, households line chart).
+- **Wording:** "members/families" is now "members/households" on the Renewals cards. A household = distinct `primary_member_number`.
+- **Dashboard** (`buildDashboardView` in `App/src/app.js`), now only two columns plus "About these numbers": **Membership and growth** = Membership card (`appendGrowthCards(..., totalOnly=true)`) + New members by month **line** chart (height 300 to match its neighbour); **Renewals** = copy of "Renewed during the renewal period" card + copy of the "% of members renewed" chart (same pool/dates as the Renewals tab, which keeps its originals). "New this month so far", "New last month" and the four lower charts were removed from the Dashboard at the owner's request.
+- **Members tab** (`buildMembersView`), above the filters: "Membership and growth" with all three cards (`appendGrowthCards`), then `appendOverviewCharts`: new members by month and new households by month (both line charts, `appendNewByMonthCharts`), households by membership type, total membership over time. These are whole-club figures; the Members filters do not change them. The full-page chart views are still bar charts.
+- **Charts/CSS:** `charts.js` `line()` insets the end points and skips a month label that would collide with the last one; `styles.css` makes `.kpi-groups .kpi` 260px wide, min-height 138px.
+- **Possible leftovers:** Dashboard code still computes some now-unused values (e.g. `rs`, the unappended `grid` cards, `autoNew`).
+- **Open / next:** push `61c7ad7` and the status commit; owner to check the live Dashboard and Members tab layout. Items from 2026-11-30 below were not revisited.
 
 ### 2026-11-30 — "Members who have not logged in" import + Not Logged In tab, Renewals tab rework, households = primary member number (final checkpoint v2026.11.30.19.01, pushed `bc9024d`)
 - **State at wrap-up:** everything below is built, deployed (v2026.11.30.19.01, = `App/version.json`) and pushed; nothing deployed is ahead of the last checkpoint. 81 Node tests pass; PHP syntax-checked only (no PHP locally). Most UI was verified in a local copy of the bundle with synthetic data (in-app browser, `file:///.../App/ETCCMembership.html` + `window.__membership.ingest*`), not on the live logged-in page; the owner reviewed live screenshots throughout.
