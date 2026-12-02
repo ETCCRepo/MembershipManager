@@ -346,3 +346,8 @@ table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px
 .chart-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; }
 .loadedinfo.dash-status { text-align: right; margin: -2px 0 6px; }
 @media (max-width: 900px) { .chart-grid.two { grid-template-columns: minmax(0, 1fr); } }
+
+/* Data-updated banner under the tabs, on every page. */
+.data-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 10px 0 12px; padding: 8px 14px; background: #fff; border: 1px solid var(--line); border-left: 4px solid #b0141e; border-radius: 7px; font-size: 13px; color: var(--muted); }
+.data-banner .db-label { font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
+.data-banner .db-date { font-size: 16px; color: #1a1a1a; }

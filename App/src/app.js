@@ -169,6 +169,8 @@
     app.innerHTML = "";
     state.secKeys = [];
     app.appendChild(buildTabs());
+    var banner = dataBanner();
+    if (banner) app.appendChild(banner);
     var view = state.tab === "members" ? buildMembersView() :
       state.tab === "developer" ? buildDeveloperView() : state.tab === "reeder" ? buildReederView() : state.tab === "access" ? buildAccessView() : state.tab === "notloggedin" ? buildNotLoggedInView() : state.tab === "renewals" ? buildRenewalsView() : state.tab === "meeting" ? buildMeetingView() : buildDashboardView();
     if (state.secKeys.length >= 5) view.insertBefore(sectionControls(), view.firstChild);
@@ -482,6 +484,14 @@
       "Today's " + viewNoun() + " by recorded join date. Click for all periods.", function () { openChartPage("tot"); }));
   }
 
+  // One prominent line, under the tabs on every page: when the member data was last updated (the import that last changed
+  // the roster), the file it came from, and when the daily import last checked for a newer one.
+  function dataBanner() {
+    if (!state.importedAt || state.tab === "developer") return null;
+    var kids = [el("span", { class: "db-label", text: "Data updated on" }), el("strong", { class: "db-date", text: fmtDateTime(state.importedAt) })];
+    return el("div", { class: "data-banner", role: "status" }, kids);
+  }
+
   function buildDashboardView() {
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
@@ -489,7 +499,6 @@
     var t = today(), pool = R.pool(state.members, { status: ["Active"] }), suspect = R.suspectJoinDates(state.members);
     var active = pool.filter(R.isActive);
     var sy = syncLine();
-    if (importInfo()) view.appendChild(el("div", { class: "loadedinfo dash-status", text: importInfo() }));
     if (sy && sy.bad) view.appendChild(el("div", { class: "errors", text: sy.text }));
 
     // Five cards: where we are, what's new, and the renewal picture.
@@ -861,7 +870,7 @@
   function buildMembersView() {
     var view = el("div", { class: "view" });
     if (!state.members.length) { view.appendChild(emptyRosterState()); return view; }
-    if (state.importedAt) view.appendChild(el("div", { class: "loadedinfo", text: "Last imported " + fmtDateTime(state.importedAt) + " · " + state.members.length + " records" }));
+    view.appendChild(el("div", { class: "loadedinfo", text: state.members.length + " records" }));
     // Whole-club "Membership and growth" cards, as on the Dashboard.
     var growth = el("div", { class: "kpi-grid" });
     appendGrowthCards(growth, R.pool(state.members, { status: ["Active"] }), R.suspectJoinDates(state.members));
