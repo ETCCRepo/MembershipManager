@@ -149,13 +149,17 @@ if ($token !== '') {
         $html = '<p class="success">If that email address is on the club roster, a confirmation link is on its way. Open it and press Confirm to finish.</p>' . $okBtn;
     } else {
         if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
+        // One button, decided by the member's current status: Opt In if not enrolled, Opt Out if enrolled. Only when the member
+        // is identified by the link (the status is shown only to them); the email form can't know, so it offers both buttons.
+        $mkBtn = function ($act, $label, $first) { return '<button type="submit" name="action" value="' . $act . '" class="btn" style="width:100%;' . ($first ? '' : 'margin-top:10px;') . '">' . $label . '</button>'; };
+        $actionButtons = $linkMember
+            ? (membership_reeder_is_enrolled($linkMember['memberNumber'] ?? '') ? $mkBtn('out', 'Opt-Out', true) : $mkBtn('in', 'Opt-In', true))
+            : $mkBtn('in', 'Opt-In', true) . $mkBtn('out', 'Opt-Out', false);
         $html .= '<form method="post">' .
             ($linkMember
                 ? reeder_optin_card($linkMember, $h) . '<input type="hidden" name="member" value="' . $h($reqMember) . '"><input type="hidden" name="k" value="' . $h($linkKey) . '">'
                 : '<div class="form-row"><label for="f-email">Your club email address</label><input type="email" id="f-email" name="email" required ' . $input . '></div>') .
-            '<div class="form-row"><label><input type="radio" name="action" value="in" required> Opt in to the Reeder Rewards</label><br>' .
-            '<label><input type="radio" name="action" value="out"> Opt out of the Reeder Rewards</label></div>' .
-            '<button type="submit" class="btn">Save</button>' .
+            $actionButtons .
             '<input type="hidden" name="ret" value="' . $h($ret) . '">' .
             '<a href="' . $h($ret) . '" style="display:block;text-align:center;margin-top:10px;padding:10px;border:1px solid #e3e6ea;border-radius:8px;color:#1a1a1a;text-decoration:none;font-weight:600;font-size:15px">Cancel</a></form>';
     }
