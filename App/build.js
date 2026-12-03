@@ -88,6 +88,8 @@ function pcCmd(body) {
 }
 var pcSetup = pcCmd(["$Version = '" + versionString + "'", "$Files = [ordered]@{"].concat(PC_FILES.map(function (f) {
   return "  '" + f + "' = '" + fs.readFileSync(path.join(HERE, f)).toString("base64") + "'";
+}), ["}", "$Skills = [ordered]@{"], ["ETCCMMCheckpoint", "ETCCMMEnd"].map(function (n) {
+  return "  '" + n + "' = '" + fs.readFileSync(path.join(HERE, "skills", n, "SKILL.md")).toString("base64") + "'";
 }), ["}", read("sync/setup-pc.ps1")]));
 if (!process.argv[2]) {
   fs.writeFileSync(path.join(HERE, "deploy/pc-setup.bundle"), pcSetup);

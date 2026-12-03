@@ -1830,6 +1830,7 @@
       "On the new PC, sign in to Windows as the person who will stay signed in, open this page, and download the install file.",
       "Double-click Setup-ETCC-PC.cmd (not as administrator). If Windows warns about it, choose More info, then Run anyway.",
       "It installs Node.js and Google Chrome if missing, copies the sync files, asks for the token, has you sign into ClubExpress (tick Remember Me), and creates the scheduled task.",
+      "To also make changes from that PC, answer y when asked: it installs Git, copies the project from GitHub (you need access to it), and adds the /ETCCMMCheckpoint and /ETCCMMEnd skills for Claude Code (which it can install). Then copy deploy\\.ftp-credentials and deploy\\secrets.php from the old PC by hand.",
       "Keep that PC on, awake (set sleep to Never) and signed in. A locked screen is fine.",
       "Press Sync now under Daily sync and check the sync log after about 5 minutes."
     ]));
