@@ -5,6 +5,8 @@ Thumbs.db
 
 # Built output (node App/build.js) — regenerated before every deploy
 App/ETCCMembership.html
+App/deploy/pc-setup.bundle
+App/deploy/pc-remove.bundle
 
 # Deploy secrets — never commit
 App/deploy/secrets.php

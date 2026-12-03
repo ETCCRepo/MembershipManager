@@ -1802,6 +1802,49 @@
     }
     adminSec.sync = makeCollapsible(syBox, "dev:sync");
 
+    // Run on another PC: the sync and the two scheduled emails need one Windows PC; this downloads its install and
+    // remove files (a web page cannot change a PC itself, so each is run there by hand).
+    var pcBox = el("div", { class: "panel" });
+    pcBox.appendChild(el("h3", { text: "Run on another PC" }));
+    pcBox.appendChild(el("div", { class: "hint", text: "The member sync and the Dashboard and Membership emails run on one Windows 10 or 11 PC. Use these files to install them on a PC or remove them from one. Claude is not needed." }));
+    var pcMsg = el("div", { class: "hint", role: "status" });
+    function pcButton(label, which, cls) {
+      var btn = el("button", { class: cls, type: "button" }, [label]);
+      btn.addEventListener("click", function () {
+        btn.disabled = true; pcMsg.className = "hint"; pcMsg.textContent = "Preparing…";
+        devApi("pc_setup", { which: which }).then(function (j) {
+          btn.disabled = false;
+          if (!j || !j.ok) { pcMsg.className = "errors"; pcMsg.textContent = (j && j.error) || "Could not get the file."; return; }
+          var a = el("a", { href: URL.createObjectURL(new Blob([j.content], { type: "application/octet-stream" })), download: j.filename });
+          document.body.appendChild(a); a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+          pcMsg.className = "success"; pcMsg.textContent = "Downloaded " + j.filename + ". Double-click it on the PC it is for.";
+        }).catch(function () { btn.disabled = false; pcMsg.className = "errors"; pcMsg.textContent = "Could not reach the server."; });
+      });
+      return btn;
+    }
+    function pcSteps(steps) { return el("ol", {}, steps.map(function (t) { return el("li", { text: t }); })); }
+    pcBox.appendChild(el("h4", { text: "Install" }));
+    pcBox.appendChild(pcSteps([
+      "Under Daily sync, press Replace sync token and copy it. This stops the old PC from working with the website.",
+      "On the new PC, sign in to Windows as the person who will stay signed in, open this page, and download the install file.",
+      "Double-click Setup-ETCC-PC.cmd (not as administrator). If Windows warns about it, choose More info, then Run anyway.",
+      "It installs Node.js and Google Chrome if missing, copies the sync files, asks for the token, has you sign into ClubExpress (tick Remember Me), and creates the scheduled task.",
+      "Keep that PC on, awake (set sleep to Never) and signed in. A locked screen is fine.",
+      "Press Sync now under Daily sync and check the sync log after about 5 minutes."
+    ]));
+    pcBox.appendChild(el("div", { class: "toolbar" }, [pcButton("Download install file", "install", "btn primary")]));
+    pcBox.appendChild(el("h4", { text: "Uninstall" }));
+    pcBox.appendChild(pcSteps([
+      "Do this on the old PC, after the new one has synced successfully.",
+      "Download the uninstall file there and double-click Remove-ETCC-PC.cmd. It asks before changing anything.",
+      "It removes the scheduled task and, if you answer yes, the saved sync token. No files are deleted."
+    ]));
+    pcBox.appendChild(el("div", { class: "toolbar" }, [pcButton("Download uninstall file", "remove", "btn")]));
+    pcBox.appendChild(pcMsg);
+    pcBox.appendChild(el("div", { class: "hint", text: "Neither file contains passwords, a token or member data. An installed PC keeps its own copy of the sync files, so after the sync or email code changes, run a fresh install file there. Exported reports are saved under AppData\\Local\\ETCC\\MembershipManager\\exports." }));
+    adminSec.newPc = makeCollapsible(pcBox, "dev:new-pc");
+
     // Member access links: a named, revocable "?access=TOKEN" link that signs someone straight in at the normal
     // (non-Developer) level, for a member already identified elsewhere (e.g. logged into the club's ClubExpress
     // site) -- without sharing the site password. Only the token's hash is kept; create it, copy it once, revoke
@@ -2288,7 +2331,7 @@
 
     adminSec.system = makeCollapsible(el("div", { class: "panel" }, [el("h3", { text: "System check" }), el("div", { id: "devSystem" })]), "dev:system");
     // The sections are shown grouped by job, not in the order they are built above.
-    [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.renewal]],
+    [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.newPc, adminSec.renewal]],
       ["Members and programs", [adminSec.access, adminSec.reeder]],
       ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.emaillog, adminSec.mail]],
       ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {

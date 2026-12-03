@@ -70,3 +70,26 @@ scripts.map(function (s) { return '<script>\n' + s + '\n</script>'; }).join("\n"
 var out = process.argv[2] || path.join(HERE, "ETCCMembership.html");
 fs.writeFileSync(out, html);
 console.log("Wrote " + out + " (" + Math.round(Buffer.byteLength(html) / 1024) + " KB)");
+
+// The one-file install and remove downloads (Admin -> Run on another PC): a .cmd that runs the PowerShell inside it,
+// carrying the sync code. Code only: never a secret, token or member file. developer.php serves it to Admin only.
+var PC_FILES = ["package.json", "package-lock.json", "src/csvimport.js",
+  "sync/clubexpress-common.js", "sync/clubexpress-login.js", "sync/clubexpress-members.js", "sync/clubexpress-notloggedin.js",
+  "sync/dashboard-screenshot.js", "sync/sync-members.js", "sync/install-scheduled-task.ps1", "sync/set-token.ps1"];
+function pcCmd(body) {
+  return [
+  "@echo off",
+  'set "ETCC_SETUP=%~f0"',
+  'powershell -NoProfile -ExecutionPolicy Bypass -Command "$t = [IO.File]::ReadAllText($env:ETCC_SETUP); Invoke-Expression $t.Substring($t.IndexOf(\'#:POWER\' + \'SHELL:#\'))"',
+  "pause",
+  "exit /b",
+  "#:POWERSHELL:#"
+  ].concat(body).join("\n").replace(/\r?\n/g, "\r\n");
+}
+var pcSetup = pcCmd(["$Version = '" + versionString + "'", "$Files = [ordered]@{"].concat(PC_FILES.map(function (f) {
+  return "  '" + f + "' = '" + fs.readFileSync(path.join(HERE, f)).toString("base64") + "'";
+}), ["}", read("sync/setup-pc.ps1")]));
+if (!process.argv[2]) {
+  fs.writeFileSync(path.join(HERE, "deploy/pc-setup.bundle"), pcSetup);
+  fs.writeFileSync(path.join(HERE, "deploy/pc-remove.bundle"), pcCmd([read("sync/remove-pc.ps1")]));
+}

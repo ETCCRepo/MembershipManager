@@ -213,7 +213,9 @@ membership over time* gets an exact point) and an Import-history row marked **Da
 export. After every run the site records ok/failed — the **dashboard shows a red notice** if the last run failed or none has succeeded in 36 hours; Developer → Daily sync
 shows the details. Exports are kept in `Z:\Backup\ETCC\Membership\Additional Member Data Report\answers-YYYYMMDD.csv` for 60 days. Members who lapse (no longer
 Active in ClubExpress) drop out of the next export and therefore out of the roster, exactly as with a manual full import.
-**One-time setup** (on the club computer, in `App\`):
+**Another PC:** website → Admin → **Run on another PC** downloads `Setup-ETCC-PC.cmd` (built by `build.js` from `sync/setup-pc.ps1`), which does the steps below on its own, and `Remove-ETCC-PC.cmd` (`sync/remove-pc.ps1`), which removes the task.
+
+**One-time setup by hand** (on the club computer, in `App\`):
 1. `npm install` (installs `playwright-core`; it uses the installed Google Chrome).
 2. `node sync\clubexpress-login.js` — sign into ClubExpress **in the window it opens (not your everyday Chrome), with “Remember Me” ticked**, and wait for CONFIRMED / DURABLE.
 3. Website → Developer → **Daily sync → Create sync token**; copy it (shown once).

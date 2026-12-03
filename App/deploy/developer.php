@@ -308,6 +308,14 @@ if ($action === 'test_email') {
     dev_out(200, array_merge(dev_status(), ['message' => 'Test email sent. Check the recovery mailbox (and its spam folder).']));
 }
 
+// The install and remove files for the sync PC (built by build.js). Code only; the sync token is typed in during setup.
+if ($action === 'pc_setup') {
+    $remove = ($body['which'] ?? '') === 'remove';
+    $file = @file_get_contents(__DIR__ . ($remove ? '/pc-remove.bundle' : '/pc-setup.bundle'));
+    if ($file === false || $file === '') dev_out(500, ['ok' => false, 'error' => 'That file is not on the server. Deploy the app again.']);
+    dev_out(200, ['ok' => true, 'filename' => $remove ? 'Remove-ETCC-PC.cmd' : 'Setup-ETCC-PC.cmd', 'content' => $file]);
+}
+
 if ($action === 'sync_token_generate') {
     $token = membership_sync_token_new();
     if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create the token. Nothing was changed.']);
