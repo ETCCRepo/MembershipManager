@@ -115,12 +115,31 @@ function pruneOldExports() {
 }
 
 // --if-due: the frequent poll task. Cheap check first; the export only runs when the site says a sync is due (daily time passed, or "Sync now" pressed).
-async function stillRequested() {
-  if (!TOKEN) return false;
+// The poll answer says whether a sync is due ({requested}) and/or a Dashboard email is due ({dashboard: {trigger, renderToken}}).
+async function pollSite() {
+  if (!TOKEN) return null;
   try {
     const res = await post({ status: "poll" });
-    return !!(res.status === 200 && res.json && res.json.requested);
-  } catch (e) { return false; } // offline or site down: try again at the next poll
+    return res.status === 200 && res.json ? res.json : null;
+  } catch (e) { return null; } // offline or site down: try again at the next poll
+}
+
+// The periodic Dashboard email: screenshot the live Dashboard through the one-time render link, post the picture to the
+// site, which emails it. Never throws; a failure is logged and reported to the site (Admin -> Dashboard email).
+async function dashboardEmail(claim, kind) {
+  const name = kind === "membership" ? "Membership email" : "Dashboard email";
+  try {
+    log(name + " (" + claim.trigger + "): taking the screenshot.");
+    const { captureDashboard, WIDTH } = require("./dashboard-screenshot");
+    let figures = {};
+    const png = await captureDashboard({ siteUrl: SITE, renderToken: claim.renderToken, view: kind, log, onFigures: (f) => { figures = f; } });
+    const res = await post({ status: "dashboard", kind, image: png.toString("base64"), cssWidth: WIDTH, percent: figures.percent || "" });
+    if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not send it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
+    log(name + ": " + res.json.message);
+  } catch (err) {
+    log(name + " FAILED: " + err.message);
+    try { await post({ status: "dashboardFailed", kind, error: String(err.message).slice(0, 250) }); } catch (e) { /* best effort */ }
+  }
 }
 
 // Two runs (daily + a requested one) must not fight over the Chrome profile.
@@ -200,9 +219,20 @@ async function main() {
 }
 
 (async () => {
-  if (flag("--if-due") && !(await stillRequested())) process.exit(0);
+  let poll = null;
+  if (flag("--if-due")) {
+    poll = await pollSite();
+    if (!poll || (!poll.requested && !poll.dashboard && !poll.membership)) process.exit(0);
+  }
   if (!takeLock()) { log("Another sync is already running; skipping."); process.exit(0); }
-  try { await main(); } finally { dropLock(); }
+  let syncError = null;
+  try {
+    // A sync first (so the Dashboard picture shows fresh data), then the Dashboard email; a failed sync never blocks the email.
+    if (!poll || poll.requested) { try { await main(); } catch (e) { syncError = e; } }
+    if (poll && poll.dashboard) await dashboardEmail(poll.dashboard, "dashboard");
+    if (poll && poll.membership) await dashboardEmail(poll.membership, "membership");
+  } finally { dropLock(); }
+  if (syncError) throw syncError;
 })().then(() => process.exit(0)).catch(async (err) => {
   log("FAILED: " + err.message);
   await reportFailure(err.message);

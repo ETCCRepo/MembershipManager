@@ -32,6 +32,8 @@ function dev_status() {
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $out['accessReport'] = membership_access_report();
     $out['emailLog'] = membership_email_log_list();
+    $out['dashmail'] = membership_dashmail_public();
+    $out['membmail'] = membership_dashmail_public('membership');
     $out['reeder'] = ['members' => membership_reeder_list(), 'runHistory' => membership_reeder_history_list(), 'cronCommand' => '/usr/bin/php ' . __DIR__ . '/reeder-cron.php', 'queuedRemovals' => array_map(function ($r) { return $r['name'] ?: ('Member #' . $r['memberNumber']); }, membership_reeder_removed_rows()), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
@@ -192,6 +194,26 @@ if ($action === 'reeder_send') {
 if ($action === 'reeder_flag') {
     if (!membership_reeder_flag((string)($body['memberNumber'] ?? ''))) dev_out(404, ['ok' => false, 'error' => 'That member is not in the program.']);
     dev_out(200, array_merge(dev_status(), ['message' => 'Member added to the next email to Reeder.']));
+}
+
+if ($action === 'dashmail_save') {
+    $err = membership_dashmail_save(!empty($body['enabled']), $body['everyDays'] ?? 3, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['subject'] ?? '', $body['intro'] ?? '',
+        $body['startDate'] ?? '', $body['endDate'] ?? '', membership_dashmail_kind($body['kind'] ?? ''), $body['daysBefore'] ?? 3, $body['signature'] ?? null);
+    if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Email settings saved.']));
+}
+
+if ($action === 'dashmail_send') {
+    // Asks the club computer (next time it checks in, within about 5 minutes) to take the screenshot and email it now. A test
+    // goes only to the admin mailbox and does not move the automatic schedule; "Send now" goes to the whole list and does.
+    // Neither depends on the on/off switch or the start and end dates.
+    $test = !empty($body['test']);
+    $kind = membership_dashmail_kind($body['kind'] ?? '');
+    if (empty(membership_sync_public()['tokenSet'])) dev_out(409, ['ok' => false, 'error' => 'There is no sync token, so the club computer cannot be asked to take the picture. Create a sync token first (Data Import).']);
+    if (membership_smtp_config() === null) dev_out(409, ['ok' => false, 'error' => 'Email is not set up on the server (SMTP settings in secrets.php).']);
+    if (!$test && !membership_dashmail_recipient_list(membership_dashmail_read($kind)['recipients'])) dev_out(422, ['ok' => false, 'error' => 'Save at least one recipient first.']);
+    if (!membership_dashmail_request($test, $kind)) dev_out(500, ['ok' => false, 'error' => 'Could not record the request.']);
+    dev_out(200, array_merge(dev_status(), ['message' => ($test ? 'Test requested' : 'Send requested') . '. The club computer checks about every 5 minutes; press Check status to see the result.']));
 }
 
 if ($action === 'email_log_get') {

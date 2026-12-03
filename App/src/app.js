@@ -1503,6 +1503,8 @@
       if (j.permissions) state.dev.permissions = j.permissions;
       if (j.accessReport) state.dev.accessReport = j.accessReport;
       if (j.emailLog) state.dev.emailLog = j.emailLog;
+      if (j.dashmail) state.dev.dashmail = j.dashmail;
+      if (j.membmail) state.dev.membmail = j.membmail;
       if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null, statusChangedAt: r.statusChangedAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
@@ -2124,6 +2126,110 @@
     rwBox.appendChild(rwResults);
     adminSec.reeder = makeCollapsible(rwBox, "dev:reeder");
 
+    // Two emails built the same way: a picture of a page, emailed to a list every few days. The club computer's sync task
+    // takes the picture (it checks in with the website about every 5 minutes), so Send now / Send test only queue a request.
+    function mailPanel(k) {
+      var dm = state.dev[k.key] || { settings: {}, checks: {}, history: [] }, dms = dm.settings || {}, dmChk = dm.checks || {};
+      var dmBox = el("div", { class: "panel pw-form wide" }, [el("h3", { text: k.title }),
+        el("div", { class: "hint", text: "Emails a picture of " + k.picture + " to the people below " + (k.meeting ? "before each meeting" : "every few days") + ". The club computer takes the picture, so it has to be on; it checks in with the website about every 5 minutes. Press Send test to me first: it sends the real picture to the admin mailbox only and does not change the schedule." })]);
+      var dmMsg = el("div", { class: "hint", role: "status" });
+      function dmSay(cls, text) { dmMsg.className = cls; dmMsg.textContent = text; }
+      function dmCall(action, payload, btn, doneText) {
+        if (btn) btn.disabled = true;
+        dmSay("hint", "Working…");
+        payload.kind = k.kind;
+        devApi(action, payload).then(function (j) {
+          if (btn) btn.disabled = false;
+          if (j && j.ok) { state.dev[k.key + "Note"] = doneText || j.message || ""; applyDev(j, false); }
+          else dmSay("errors", (j && j.error) || "That did not work.");
+        }).catch(function () { if (btn) btn.disabled = false; dmSay("errors", "Could not reach the server. Nothing was changed."); });
+      }
+      if (state.dev[k.key + "Note"]) { dmSay("success", state.dev[k.key + "Note"]); state.dev[k.key + "Note"] = ""; }
+
+      var dmPolled = dm.lastPollAt ? new Date(dm.lastPollAt).getTime() : 0, dmStale = !dmPolled || Date.now() - dmPolled > 30 * 60000;
+      function dmLine(ok, text) { return el("li", { style: "list-style:none;margin-left:-20px", text: (ok ? "✔ " : "✖ ") + text }); }
+      dmBox.appendChild(el("h4", { text: "Is it ready?" }));
+      dmBox.appendChild(el("ul", {}, [
+        dmLine(dmChk.syncToken, dmChk.syncToken ? "Sync token created, so the club computer can be asked to work" : "No sync token yet: create one under Data Import"),
+        dmLine(dmChk.smtp, dmChk.smtp ? "Email is set up on the server" : "Email is not set up on the server (SMTP settings in secrets.php)"),
+        dmLine(dmChk.recipients > 0, (dmChk.recipients || 0) + " recipient" + (dmChk.recipients === 1 ? "" : "s") + " saved"),
+        dmLine(!dmStale, "Club computer last checked in: " + (dmPolled ? fmtDateTime(dm.lastPollAt) + (dmStale ? " (over 30 minutes ago; it may be off)" : "") : "not yet (this fills in after its next check)"))
+      ]));
+
+      var dmOn = el("input", { type: "checkbox" }); dmOn.checked = !!dms.enabled;
+      var dmDays = el("input", { type: "number", min: "1", max: "30", step: "1", "aria-label": "Send every this many days", style: "width:80px" }); dmDays.value = String(dms.everyDays || 3);
+      var dmBefore = el("input", { type: "number", min: "0", max: "27", step: "1", "aria-label": "Days before the next meeting", style: "width:80px" }); dmBefore.value = String(dms.daysBefore === undefined ? 3 : dms.daysBefore);
+      var dmTime = el("input", { type: "time", "aria-label": "Time of day, Eastern" }); dmTime.value = dms.time || "07:00";
+      var dmStart = el("input", { type: "date", "aria-label": "Start date" }); dmStart.value = dms.startDate || "";
+      var dmEnd = el("input", { type: "date", "aria-label": "End date" }); dmEnd.value = dms.endDate || "";
+      var dmTo = el("textarea", { rows: "4", "aria-label": "Recipients", placeholder: "One email address per line", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); dmTo.value = dms.recipients || "";
+      var dmSubject = el("input", { type: "text", maxlength: "200", "aria-label": "Email subject", style: "width:100%" }); dmSubject.value = dms.subject || "";
+      var dmIntro = el("textarea", { rows: "3", maxlength: "2000", "aria-label": "Message above the picture", style: "width:100%;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); dmIntro.value = dms.intro || "";
+      dmBox.appendChild(el("h4", { text: "Settings" }));
+      dmBox.appendChild(el("label", { class: "ctl" }, [dmOn, " Enable automatic email (untick to disable, then press Save settings; Send now and Send test still work)"]));
+      dmBox.appendChild(el("div", { class: "hint", style: "font-weight:600", text: "Automatic email is currently " + (dms.enabled ? "ENABLED." : "DISABLED.") }));
+      dmBox.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, k.meeting ? ["Send ", dmBefore, " days before the next meeting, at ", dmTime, " (Eastern)"] : ["Every ", dmDays, " days at ", dmTime, " (Eastern)"])]));
+      if (k.meeting) dmBox.appendChild(el("div", { class: "hint", text: "Meetings are the first Tuesday of each month; 0 days sends on the meeting day." + (dm.nextMeeting ? " Next meeting to be emailed: " + L.formatDate(dm.nextMeeting) + "." : "") }));
+      if (!k.meeting) dmBox.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Start date (optional) ", dmStart]), el("label", { class: "ctl" }, ["End date (optional; blank = keep sending) ", dmEnd])]));
+      dmBox.appendChild(el("label", { class: "ctl stack" }, ["Recipients", dmTo]));
+      dmBox.appendChild(el("ul", { class: "hint", style: "margin:0 0 6px;padding-left:18px" }, [
+        "One address per line (commas, semicolons or spaces also work).",
+        "Plain addresses only, for example john@example.com, not John Smith <john@example.com>.",
+        "Up to 25 addresses; any after the first 25 are dropped when you save. Duplicates are removed.",
+        "If any address is invalid, nothing is saved. At least one is needed to enable the automatic email.",
+        "Each person gets a separate email. Send test to me goes only to the admin mailbox.",
+        "Send now to everyone uses the saved list, so save any changes first."
+      ].map(function (t) { return el("li", { text: t }); })));
+      dmBox.appendChild(el("label", { class: "ctl stack" }, ["Subject", dmSubject]));
+      dmBox.appendChild(el("label", { class: "ctl stack" }, ["Message above the picture", dmIntro]));
+      var dmSig = el("textarea", { rows: "5", maxlength: "1000", "aria-label": "Signature below the picture", style: "width:100%;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); dmSig.value = dms.signature || "";
+      dmBox.appendChild(el("label", { class: "ctl stack" }, ["Signature (below the picture, with the club logo; blank = none)", dmSig]));
+      var dmSave = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
+      dmSave.addEventListener("click", function () {
+        dmCall("dashmail_save", { enabled: dmOn.checked, everyDays: Number(dmDays.value) || 0, daysBefore: dmBefore.value, time: dmTime.value, startDate: k.meeting ? "" : dmStart.value, endDate: k.meeting ? "" : dmEnd.value, recipients: dmTo.value, subject: dmSubject.value, intro: dmIntro.value, signature: dmSig.value }, dmSave, k.title + " settings saved.");
+      });
+      var dmTest = el("button", { class: "btn", type: "button" }, ["Send test to me"]);
+      dmTest.addEventListener("click", function () { dmCall("dashmail_send", { test: true }, dmTest, ""); });
+      var dmNow = el("button", { class: "btn", type: "button" }, ["Send now to everyone"]);
+      dmNow.addEventListener("click", function () {
+        var n = dmChk.recipients || 0;
+        if (!n) { dmSay("errors", "Save at least one recipient first."); return; }
+        if (!window.confirm("Send the " + k.title + " to " + n + " recipient" + (n === 1 ? "" : "s") + " now?" + (k.meeting ? " The automatic schedule is not changed." : " The next automatic email is then counted from today."))) return;
+        dmCall("dashmail_send", { test: false }, dmNow, "");
+      });
+      var dmCheck = el("button", { class: "btn", type: "button" }, ["Check status"]);
+      dmCheck.addEventListener("click", function () {
+        dmCheck.disabled = true; dmSay("hint", "Checking…");
+        devApi("status").then(function (j) { state.dev[k.key + "Note"] = "Status updated."; applyDev(j, false); }).catch(function () { dmCheck.disabled = false; dmSay("errors", "Could not reach the server."); });
+      });
+      dmBox.appendChild(el("div", { class: "toolbar" }, [dmSave, dmTest, dmNow, dmCheck]));
+      dmBox.appendChild(dmMsg);
+      dmBox.appendChild(el("div", { class: "hint", text: (k.kind === "dashboard" ? "Type {{percent}} in the subject or message to insert the current percentage of members renewed. " : "") + "Save settings first if you changed the subject, message or signature: the test uses the saved ones. The test and Send now take up to about 5 minutes (the club computer's next check); press Check status to see the result." }));
+
+      var dmNotes = [];
+      if (dm.claimedAt) dmNotes.push("Being made now by the club computer (" + (dm.claimedTrigger === "test" ? "test" : "send") + ").");
+      else if (dm.requestedAt) dmNotes.push("Waiting for the club computer's next check-in (" + (dm.requestedTest ? "test" : "send now") + " requested " + fmtDateTime(dm.requestedAt) + ").");
+      if (dm.ended) dmNotes.push("Automatic sending has ended (the end date has passed).");
+      else if (!dms.enabled) dmNotes.push("Automatic sending is off.");
+      else if (!dm.nextDueAt) dmNotes.push("Automatic sending is on but there are no recipients, so nothing will be sent.");
+      else dmNotes.push("Next automatic email: " + fmtDateTime(dm.nextDueAt) + " or soon after (when the club computer next checks in).");
+      dmNotes.push(dm.lastSentAt ? "Last email to the list: " + fmtDateTime(dm.lastSentAt) + "." : "Nothing has been sent to the list yet.");
+      dmBox.appendChild(el("div", { class: "hint", style: "font-weight:600", text: dmNotes.join(" ") }));
+      if ((dm.history || []).length) {
+        dmBox.appendChild(el("h4", { text: "Recent runs" }));
+        var dmKinds = { scheduled: "Automatic", manual: "Send now", test: "Test" };
+        dmBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Details"].map(function (h) { return el("th", { text: h }); }))]),
+          el("tbody", {}, dm.history.map(function (r) {
+            return el("tr", {}, [fmtDateTime(r.at), dmKinds[r.trigger] || r.trigger || "", r.ok ? "Sent" : "Failed", r.message || ""].map(function (c) { return el("td", { text: String(c) }); }));
+          }))
+        ]), k.key + "-history")]));
+      }
+      adminSec[k.key] = makeCollapsible(dmBox, "dev:" + k.key);
+    }
+    mailPanel({ key: "dashmail", kind: "dashboard", title: "Dashboard email", picture: "the Dashboard (the first page)" });
+    mailPanel({ key: "membmail", kind: "membership", title: "Membership email", picture: "the Monthly Meeting page for last month", meeting: true });
+
     // Email log: every email the website sent (or failed to send), newest first. View opens the full message; Delete
     // removes just that entry. Secret links inside a message are hidden in the stored copy.
     var elog = state.dev.emailLog || [];
@@ -2184,7 +2290,7 @@
     // The sections are shown grouped by job, not in the order they are built above.
     [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.renewal]],
       ["Members and programs", [adminSec.access, adminSec.reeder]],
-      ["Email", [adminSec.emaillog, adminSec.mail]],
+      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.emaillog, adminSec.mail]],
       ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {
       view.appendChild(el("h3", { class: "dev-group", text: g[0] }));
       g[1].forEach(function (panel) { view.appendChild(panel); });

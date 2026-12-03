@@ -41,6 +41,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
     exit;
 }
 
+// A render link (?render=TOKEN), made only for the Dashboard email: the club computer's Chrome opens it to take the
+// screenshot. The token exists only while a Dashboard email is being made (15 minutes at most), is stored as a hash and is
+// cleared when the run ends; same throttle idea as the access link.
+if (!membership_is_authenticated() && isset($_GET['render'])) {
+    $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    if (membership_login_lockout_remaining('render:' . $ip) === 0) {
+        $ok = membership_dashmail_render_ok((string)$_GET['render']);
+        membership_login_record('render:' . $ip, $ok);
+        if ($ok) {
+            membership_login_success('render');
+            header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
+            exit;
+        }
+    }
+}
+
 // A member access link (?access=TOKEN): signs in at the normal level, same throttle as the password, then
 // redirects to drop the token from the URL/history/Referer header. Success also plants the long-lived
 // "remembered browser" cookie, so the SAME plain link works again later with no token in the URL at all.

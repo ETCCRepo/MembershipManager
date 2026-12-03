@@ -1706,3 +1706,309 @@ function membership_nli_fail($error) {
         return membership_write_json($file, $d) ? true : false;
     });
 }
+
+// ---- Dashboard email: a screenshot of the Dashboard, emailed to a list every few days (Admin -> Dashboard email). The
+// website cannot run a browser, so the club's computer does the picture: its small sync task already asks members-sync.php
+// every few minutes (status "poll"). When an email is due the poll answer carries a short-lived render token; that computer
+// opens the Dashboard with it (index.php ?render=TOKEN) in Chrome, takes the screenshot and posts it back (status
+// "dashboard"), and membership_dashmail_deliver() emails it. State lives in data/dashboard-email.json.
+// Two such emails exist, told apart by $kind: 'dashboard' (a picture of the Dashboard) and 'membership' (a picture of the
+// Monthly Meeting tab for last month). Each has its own settings file, schedule and history.
+const MEMBERSHIP_DASHMAIL_SIGNATURE = "Alvin Crown\nETCC Membership Coordinator\nEmail: etccwebsite.membership@gmail.com\nWebsite: https://www.etccwebsite.com/";
+const MEMBERSHIP_DASHMAIL_TOKEN_TTL = 900; // the render link works for 15 minutes
+
+function membership_dashmail_kind($k) { return $k === 'membership' ? 'membership' : 'dashboard'; }
+function membership_dashmail_file($kind = 'dashboard') { return membership_data_dir() . '/' . membership_dashmail_kind($kind) . '-email.json'; }
+
+// A real calendar date as YYYY-MM-DD (the optional start and end of the automatic emails).
+function membership_dashmail_date_ok($s) {
+    return is_string($s) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $s, $m) && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+}
+
+function membership_dashmail_read($kind = 'dashboard') {
+    $m = membership_dashmail_kind($kind) === 'membership';
+    $d = membership_read_json(membership_dashmail_file($kind), []);
+    if (!is_array($d)) $d = [];
+    $every = (int)($d['everyDays'] ?? 3);
+    $time = (string)($d['time'] ?? '07:00');
+    return [
+        'enabled' => !empty($d['enabled']),
+        'everyDays' => ($every >= 1 && $every <= 30) ? $every : 3,
+        // The Membership email is scheduled around the meeting instead: this many days before each one.
+        'kind' => membership_dashmail_kind($kind),
+        'daysBefore' => (isset($d['daysBefore']) && (int)$d['daysBefore'] >= 0 && (int)$d['daysBefore'] <= 27) ? (int)$d['daysBefore'] : 3,
+        'scheduleSince' => (int)($d['scheduleSince'] ?? 0),
+        'sentForMeeting' => (string)($d['sentForMeeting'] ?? ''),
+        'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '07:00',
+        'startDate' => !$m && membership_dashmail_date_ok($d['startDate'] ?? '') ? (string)$d['startDate'] : '',
+        'endDate' => !$m && membership_dashmail_date_ok($d['endDate'] ?? '') ? (string)$d['endDate'] : '',
+        'recipients' => (string)($d['recipients'] ?? ''),
+        'subject' => (string)($d['subject'] ?? ($m ? 'Membership' : 'Renewals')),
+        'intro' => (string)($d['intro'] ?? ($m ? 'Below is a summary of the membership changes for the previous month.' : 'Below is the current Renewals status from the Membership Manager. Note that we are up to {{percent}} of members.')),
+        'signature' => (string)($d['signature'] ?? MEMBERSHIP_DASHMAIL_SIGNATURE),
+        'lastSentAt' => $d['lastSentAt'] ?? null,
+        'requestedAt' => $d['requestedAt'] ?? null,
+        'requestedTest' => !empty($d['requestedTest']),
+        'claimedAt' => $d['claimedAt'] ?? null,
+        'claimedTrigger' => $d['claimedTrigger'] ?? null,
+        'lastPollAt' => $d['lastPollAt'] ?? null,
+        'tokenHash' => (string)($d['tokenHash'] ?? ''),
+        'tokenExpires' => (int)($d['tokenExpires'] ?? 0),
+        'lastRun' => is_array($d['lastRun'] ?? null) ? $d['lastRun'] : null,
+        'history' => is_array($d['history'] ?? null) ? $d['history'] : [],
+    ];
+}
+
+// Read-modify-write under the file's lock. $fn gets the raw array and returns the array to save, or false to save nothing.
+function membership_dashmail_update($fn, $kind = 'dashboard') {
+    $file = membership_dashmail_file($kind);
+    return membership_with_lock($file, function () use ($file, $fn) {
+        $d = membership_read_json($file, []);
+        if (!is_array($d)) $d = [];
+        $out = $fn($d);
+        if ($out === false) return false;
+        return membership_write_json($file, $out) ? true : false;
+    });
+}
+
+// The valid, distinct addresses in a box where they were typed one per line (commas, semicolons and spaces also work).
+function membership_dashmail_recipient_list($s) {
+    $out = []; $seen = [];
+    foreach (preg_split('/[\s,;]+/', (string)$s, -1, PREG_SPLIT_NO_EMPTY) as $e) {
+        if (!filter_var($e, FILTER_VALIDATE_EMAIL) || isset($seen[strtolower($e)])) continue;
+        $seen[strtolower($e)] = true;
+        $out[] = $e;
+    }
+    return array_slice($out, 0, 25);
+}
+
+// Returns '' or an error message.
+function membership_dashmail_save($enabled, $everyDays, $time, $recipients, $subject, $intro, $startDate = '', $endDate = '', $kind = 'dashboard', $daysBefore = 3, $signature = null) {
+    if ($signature !== null) $signature = trim(str_replace("\r", '', (string)$signature));
+    if ($signature !== null && strlen($signature) > 1000) return 'The signature is too long (up to 1000 characters).';
+    $meeting = membership_dashmail_kind($kind) === 'membership';
+    if ($meeting && (!is_numeric($daysBefore) || (int)$daysBefore < 0 || (int)$daysBefore > 27)) return 'Choose how many days before the meeting to send: 0 (meeting day) to 27.';
+    $daysBefore = (int)$daysBefore;
+    if ($meeting) $everyDays = 3; // not used for this email
+    $everyDays = (int)$everyDays; $time = trim((string)$time); $subject = trim((string)$subject); $intro = trim((string)$intro);
+    $startDate = trim((string)$startDate); $endDate = trim((string)$endDate);
+    if ($startDate !== '' && !membership_dashmail_date_ok($startDate)) return 'Choose a valid start date, or leave it blank.';
+    if ($endDate !== '' && !membership_dashmail_date_ok($endDate)) return 'Choose a valid end date, or leave it blank to keep sending.';
+    if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) return 'The end date must be on or after the start date.';
+    if ($everyDays < 1 || $everyDays > 30) return 'Choose how often to send: every 1 to 30 days.';
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) return 'Choose a valid time of day.';
+    if ($subject === '' || strlen($subject) > 200) return 'Give the email a subject (up to 200 characters).';
+    if (strlen($intro) > 2000) return 'The intro message is too long (up to 2000 characters).';
+    $bad = [];
+    foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
+    if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
+    $list = membership_dashmail_recipient_list($recipients);
+    if ($enabled && !$list) return 'Add at least one recipient before turning the automatic email on.';
+    $ok = membership_dashmail_update(function ($d) use ($enabled, $everyDays, $time, $list, $subject, $intro, $startDate, $endDate, $meeting, $daysBefore, $signature) {
+        if ($signature !== null) $d['signature'] = $signature;
+        if ($meeting) {
+            // Turning it on, or changing when it goes out, never sends for a send time that has already gone by.
+            if (empty($d['scheduleSince']) || ($enabled && empty($d['enabled'])) || ($d['daysBefore'] ?? null) !== $daysBefore || ($d['time'] ?? null) !== $time) $d['scheduleSince'] = time();
+            $d['daysBefore'] = $daysBefore;
+        }
+        $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
+        $d['startDate'] = $startDate; $d['endDate'] = $endDate;
+        $d['recipients'] = implode("\n", $list); $d['subject'] = $subject; $d['intro'] = $intro;
+        return $d;
+    }, $kind);
+    return $ok ? '' : 'Could not save. Nothing was changed.';
+}
+
+// The Membership email's next send: ['meeting' => 'YYYY-MM-DD', 'ts' => unix time] for the first meeting (the first Tuesday
+// of a month, as on the Monthly Meeting tab) that is today or later, has not had its email, and whose send time
+// (daysBefore days earlier, Eastern) is allowed. A send missed while the club computer was off still goes out up to the
+// meeting day. null when there is none (past the end date).
+function membership_dashmail_meeting_next($set, $now) {
+    $tz = new DateTimeZone('America/New_York');
+    $today = (new DateTime('@' . (int)$now))->setTimezone($tz)->format('Y-m-d');
+    $month = new DateTime(substr($today, 0, 7) . '-01 12:00', $tz);
+    $parts = explode(':', $set['time']);
+    for ($i = 0; $i < 36; $i++, $month->modify('+1 month')) {
+        $meeting = new DateTime('first tuesday of ' . $month->format('F Y'), $tz);
+        $date = $meeting->format('Y-m-d');
+        if ($date < $today || $date === $set['sentForMeeting']) continue;
+        $send = clone $meeting;
+        $send->modify('-' . (int)$set['daysBefore'] . ' days');
+        $send->setTime((int)$parts[0], (int)$parts[1], 0);
+        $day = $send->format('Y-m-d');
+        if ($set['startDate'] !== '' && $day < $set['startDate']) continue;
+        if ($set['endDate'] !== '' && $day > $set['endDate']) return null;
+        if ($send->getTimestamp() < $set['scheduleSince']) continue;
+        return ['meeting' => $date, 'ts' => $send->getTimestamp()];
+    }
+    return null;
+}
+
+// When the next automatic email is due (unix time): $everyDays after the day of the last one, at the chosen time (Eastern).
+// Never sent yet: today at that time.
+function membership_dashmail_next_due($set, $now = null) {
+    if ($set['kind'] === 'membership') {
+        $n = membership_dashmail_meeting_next($set, $now === null ? time() : $now);
+        return $n ? $n['ts'] : null;
+    }
+    $tz = new DateTimeZone('America/New_York');
+    $parts = explode(':', $set['time']);
+    if (empty($set['lastSentAt'])) {
+        $d = new DateTime('now', $tz);
+    } else {
+        $d = new DateTime('@' . (int)strtotime($set['lastSentAt']));
+        $d->setTimezone($tz);
+        $d->modify('+' . (int)$set['everyDays'] . ' days');
+    }
+    $d->setTime((int)$parts[0], (int)$parts[1], 0);
+    $ts = $d->getTimestamp();
+    if ($set['startDate'] !== '') { // nothing goes out before the start date
+        $s = new DateTime($set['startDate'] . ' ' . $set['time'], $tz);
+        if ($ts < $s->getTimestamp()) $ts = $s->getTimestamp();
+    }
+    return $ts;
+}
+
+// Is the automatic sending finished: today (Eastern) is after the end date?
+function membership_dashmail_ended($set, $now) {
+    if ($set['endDate'] === '') return false;
+    return (new DateTime('@' . (int)$now))->setTimezone(new DateTimeZone('America/New_York'))->format('Y-m-d') > $set['endDate'];
+}
+
+function membership_dashmail_due($set, $now) {
+    if (!$set['enabled'] || !membership_dashmail_recipient_list($set['recipients']) || membership_dashmail_ended($set, $now)) return false;
+    $lr = $set['lastRun'];
+    // A failed attempt is retried at most once an hour.
+    if ($lr && empty($lr['ok']) && ($lr['trigger'] ?? '') !== 'test' && !empty($lr['at']) && $now - (int)strtotime($lr['at']) < 3600) return false;
+    $next = membership_dashmail_next_due($set, $now);
+    return $next !== null && $now >= $next;
+}
+
+// "Send now" / "Send test to me": the website cannot reach the club computer, so this only records a request; the next poll
+// (every few minutes) claims it.
+function membership_dashmail_request($test, $kind = 'dashboard') {
+    return membership_dashmail_update(function ($d) use ($test) {
+        unset($d['claimedAt'], $d['claimedTrigger']);
+        $d['requestedAt'] = gmdate('c');
+        $d['requestedTest'] = (bool)$test;
+        return $d;
+    }, $kind);
+}
+
+// Asked by every poll. Notes that the club computer checked in, and when an email is due (requested, or its schedule is up)
+// hands back ['trigger' => 'manual'|'test'|'scheduled', 'renderToken' => ...] once; a claim older than 30 minutes counts as lost.
+function membership_dashmail_claim($kind = 'dashboard') {
+    $result = false;
+    membership_dashmail_update(function ($d) use (&$result, $kind) {
+        $set = membership_dashmail_read($kind);
+        $now = time();
+        $d['lastPollAt'] = gmdate('c', $now);
+        if (!empty($set['claimedAt']) && $now - (int)strtotime($set['claimedAt']) < 1800) return $d;
+        $trigger = false;
+        if (!empty($set['requestedAt'])) $trigger = $set['requestedTest'] ? 'test' : 'manual';
+        elseif (membership_dashmail_due($set, $now)) $trigger = 'scheduled';
+        if ($trigger === false) return $d;
+        $token = 'mmdash_' . bin2hex(random_bytes(20));
+        $d['claimedAt'] = gmdate('c', $now);
+        $d['claimedTrigger'] = $trigger;
+        unset($d['claimedMeeting']);
+        if ($trigger === 'scheduled' && $set['kind'] === 'membership') { $n = membership_dashmail_meeting_next($set, $now); if ($n) $d['claimedMeeting'] = $n['meeting']; }
+        $d['tokenHash'] = hash('sha256', $token);
+        $d['tokenExpires'] = $now + MEMBERSHIP_DASHMAIL_TOKEN_TTL;
+        $result = ['trigger' => $trigger, 'renderToken' => $token];
+        return $d;
+    }, $kind);
+    return $result;
+}
+
+// Is this the render token of a claimed, unfinished, unexpired Dashboard email? (Only its hash is stored.)
+function membership_dashmail_render_ok($token) {
+    if (!is_string($token) || strlen($token) < 20) return false;
+    foreach (['dashboard', 'membership'] as $kind) {
+        $set = membership_dashmail_read($kind);
+        if ($set['tokenHash'] !== '' && $set['tokenExpires'] > time() && hash_equals($set['tokenHash'], hash('sha256', $token))) return true;
+    }
+    return false;
+}
+
+// Records how the claimed run ended and clears the claim, the request and the render token. A real send (not a test) that
+// worked starts the next period.
+function membership_dashmail_finish($ok, $message, $count = 0, $kind = 'dashboard') {
+    return membership_dashmail_update(function ($d) use ($ok, $message, $count) {
+        $trigger = (string)($d['claimedTrigger'] ?? 'direct');
+        $entry = ['at' => gmdate('c'), 'ok' => (bool)$ok, 'trigger' => $trigger, 'sent' => (int)$count, 'message' => mb_substr((string)$message, 0, 300)];
+        if ($ok && $trigger === 'scheduled' && !empty($d['claimedMeeting'])) $d['sentForMeeting'] = $d['claimedMeeting'];
+        unset($d['claimedMeeting'], $d['claimedAt'], $d['claimedTrigger'], $d['tokenHash'], $d['tokenExpires'], $d['requestedAt'], $d['requestedTest']);
+        if ($ok && $trigger !== 'test') $d['lastSentAt'] = $entry['at'];
+        $d['lastRun'] = $entry;
+        $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
+        array_unshift($hist, $entry);
+        $d['history'] = array_slice($hist, 0, 30);
+        return $d;
+    }, $kind);
+}
+
+// Emails the screenshot ($png = the PNG bytes) shown inline. A test goes only to the admin mailbox; anything else goes to
+// each saved recipient in a separate message. Returns [ok, number sent, message].
+function membership_dashmail_deliver($png, $trigger, $cssWidth = 1100, $percent = '', $kind = 'dashboard') {
+    $set = membership_dashmail_read($kind);
+    $what = membership_dashmail_kind($kind) === 'membership' ? 'Monthly Meeting' : 'Dashboard';
+    if (strlen($png) < 1000 || substr($png, 0, 8) !== "\x89PNG\r\n\x1a\n") return [false, 0, 'The picture that arrived was not a valid PNG.'];
+    $test = $trigger === 'test';
+    $to = $test ? [membership_mail_recipient()] : membership_dashmail_recipient_list($set['recipients']);
+    if (!$to) return [false, 0, 'There are no recipients saved.'];
+    $cssWidth = max(300, min(1600, (int)$cssWidth ?: 1100));
+    $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); };
+    $url = membership_reset_base_url('');
+    $when = (new DateTime('now', new DateTimeZone('America/New_York')))->format('n/j/Y g:i A') . ' ET';
+    // {{percent}} in the subject or message is the share of members renewed, read from the same Dashboard that was photographed.
+    if (!preg_match('/^\d{1,3}(\.\d+)?%$/', $percent)) $percent = '';
+    if ($percent === '' && strpos($set['subject'] . $set['intro'], '{{percent}}') !== false) return [false, 0, 'The renewal percentage could not be read from the Dashboard, so nothing was sent.'];
+    $set['subject'] = str_replace('{{percent}}', $percent, $set['subject']);
+    $set['intro'] = str_replace('{{percent}}', $percent, $set['intro']);
+    $subject = ($test ? '[TEST] ' : '') . $set['subject'];
+    $text = $set['intro'] . "\n\n(The $what picture is shown in this email.)" . ($set['signature'] !== '' ? "\n\n--\n" . $set['signature'] : '') . "\n\nOpen the Membership Manager: " . $url . "\nSent " . $when . "\n";
+    $html = '<!DOCTYPE html><html><body style="margin:0;padding:16px;background:#ffffff;font-family:Segoe UI,Arial,sans-serif;font-size:15px;color:#1a1a1a">' .
+        '<p style="margin:0 0 14px">' . nl2br($e($set['intro'])) . '</p>' .
+        '<img src="cid:dashboard" alt="Membership Manager ' . $what . '" width="' . $cssWidth . '" style="display:block;width:100%;max-width:' . $cssWidth . 'px;height:auto;border:1px solid #e3e6ea">' .
+        '<p style="margin:14px 0 0;font-size:13px;color:#667085"><a href="' . $e($url) . '">Open the Membership Manager</a> &middot; sent ' . $e($when) . '</p></body></html>';
+    $images = ['dashboard' => [$png, 'image/png', 'dashboard.png']];
+    if ($set['signature'] !== '') { // under the picture: a rule, the signature (addresses and links clickable) and the club logo
+        $sig = nl2br($e($set['signature']));
+        $sig = preg_replace('~https?://[^\s<]+~', '<a href="$0">$0</a>', $sig);
+        $sig = preg_replace('~[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}~', '<a href="mailto:$0">$0</a>', $sig);
+        $block = '<div style="margin:18px 0 0;border-top:1px solid #999;padding-top:8px;max-width:340px">' . $sig . '</div>';
+        $logo = @file_get_contents(__DIR__ . '/ETCClogoWhiteBackground.png');
+        if ($logo !== false && $logo !== '') {
+            $images['logo'] = [$logo, 'image/png', 'etcc-logo.png'];
+            $block .= '<img src="cid:logo" alt="East Tennessee Corvette Club" width="100" style="display:block;margin-top:8px;height:auto">';
+        }
+        $html = str_replace('<p style="margin:14px 0 0;font-size:13px', $block . '<p style="margin:14px 0 0;font-size:13px', $html);
+    }
+    $alt = membership_mail_build_related($text, $html, $images);
+    $sent = 0; $failed = 0;
+    foreach ($to as $addr) {
+        if (membership_send_mail($addr, $subject, $text, '', '', $alt) === true) $sent++; else $failed++;
+    }
+    if ($sent === 0) return [false, 0, 'The email could not be sent (check the mail settings and the Email log).'];
+    $msg = $test ? 'Test email sent to the admin mailbox.' : 'Sent to ' . $sent . ' recipient' . ($sent === 1 ? '' : 's') . ($failed ? ' (' . $failed . ' failed, see the Email log)' : '') . '.';
+    return [true, $sent, $msg];
+}
+
+// What the Admin screen shows: the settings, status and a few checks (no token hashes).
+function membership_dashmail_public($kind = 'dashboard') {
+    $s = membership_dashmail_read($kind);
+    $a = membership_auth_read();
+    $list = membership_dashmail_recipient_list($s['recipients']);
+    return [
+        'settings' => ['enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'daysBefore' => $s['daysBefore'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'],
+            'recipients' => implode("\n", $list), 'subject' => $s['subject'], 'intro' => $s['intro'], 'signature' => $s['signature']],
+        'lastSentAt' => $s['lastSentAt'],
+        'ended' => membership_dashmail_ended($s, time()),
+        'nextDueAt' => ($s['enabled'] && $list && !membership_dashmail_ended($s, time()) && ($due = membership_dashmail_next_due($s)) !== null) ? gmdate('c', $due) : null,
+        'nextMeeting' => $s['kind'] === 'membership' ? (membership_dashmail_meeting_next($s, time())['meeting'] ?? null) : null,
+        'requestedAt' => $s['requestedAt'], 'requestedTest' => $s['requestedTest'], 'claimedAt' => $s['claimedAt'], 'claimedTrigger' => $s['claimedTrigger'],
+        'lastPollAt' => $s['lastPollAt'], 'lastRun' => $s['lastRun'], 'history' => array_slice($s['history'], 0, 10),
+        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
+    ];
+}

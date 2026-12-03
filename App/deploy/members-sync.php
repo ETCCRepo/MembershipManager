@@ -6,7 +6,10 @@
 //
 //   POST JSON { members: [...], rejected: [...], sourceFile }   apply the roster as a full import
 //   POST JSON { status: "failed", error: "..." }                record that the sync could not run
-//   POST JSON { status: "poll" }                                 "Sync now" pressed? -> { requested: true } once
+//   POST JSON { status: "poll" }                                 "Sync now" pressed? -> { requested: true } once; also
+//                                                                { dashboard: {trigger, renderToken} } when a Dashboard email is due
+//                                                                ({ membership: {...} } likewise for the Membership email)
+//   POST JSON { status: "dashboard", kind, image: base64 PNG }   the screenshot to email (or "dashboardFailed")
 //
 // A full import that is identical to the current roster writes nothing (no new snapshot or log row);
 // one smaller than half the current roster is refused as a probable truncated export.
@@ -48,7 +51,28 @@ if (!is_array($body)) sync_out(400, ['ok' => false, 'error' => 'Malformed reques
 // The small poll task on the club's computer asks whether "Sync now" was pressed; the first poll after a press claims it.
 if (($body['status'] ?? '') === 'poll') {
     $trig = membership_sync_claim();
-    sync_out(200, ['ok' => true, 'requested' => $trig !== false, 'trigger' => $trig]);
+    // The same poll also carries the Dashboard email: 'dashboard' is null, or {trigger, renderToken} when one is due.
+    sync_out(200, ['ok' => true, 'requested' => $trig !== false, 'trigger' => $trig, 'dashboard' => membership_dashmail_claim(), 'membership' => membership_dashmail_claim('membership')]);
+}
+
+// Dashboard email: the club computer posts the screenshot it took of the Dashboard (base64 PNG), which is emailed to the
+// recipients (or only the admin mailbox for a test), or the reason it could not take it.
+if (($body['status'] ?? '') === 'dashboard') {
+    @include __DIR__ . '/secrets.php';
+    require_once __DIR__ . '/mailer.php';
+    $kind = membership_dashmail_kind($body['kind'] ?? '');
+    $claim = membership_dashmail_read($kind);
+    $trigger = (string)($claim['claimedTrigger'] ?? '');
+    if ($trigger === '') sync_out(409, ['ok' => false, 'message' => 'No Dashboard email was waiting for a picture.']);
+    $png = base64_decode((string)($body['image'] ?? ''), true);
+    if ($png === false) { membership_dashmail_finish(false, 'The picture could not be read.', 0, $kind); sync_out(422, ['ok' => false, 'message' => 'The picture could not be read.']); }
+    list($ok, $n, $msg) = membership_dashmail_deliver($png, $trigger, (int)($body['cssWidth'] ?? 1100), (string)($body['percent'] ?? ''), $kind);
+    membership_dashmail_finish($ok, $msg, $n, $kind);
+    sync_out($ok ? 200 : 502, ['ok' => $ok, 'sent' => $n, 'message' => $msg]);
+}
+if (($body['status'] ?? '') === 'dashboardFailed') {
+    membership_dashmail_finish(false, 'The screenshot failed: ' . membership_clean_str($body['error'] ?? 'unknown error'), 0, membership_dashmail_kind($body['kind'] ?? ''));
+    sync_out(200, ['ok' => true, 'recorded' => 'failure']);
 }
 
 // The task could not produce an export (ClubExpress signed out, page changed...): show it on the site.
