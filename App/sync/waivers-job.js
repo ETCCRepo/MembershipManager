@@ -1,4 +1,5 @@
-// The scheduled "ETCC insurance waiver" job on the club PC: runs waivers_download.py (with --trash: saves new PDFs, copies each waiver email to the Emails folder and then moves it to the Gmail Trash;
+// The scheduled "ETCC insurance waiver" job on the club PC: runs waivers_download.py (with --file: reads the membership mailbox Inbox, saves new PDFs, copies each waiver email to the Emails folder and then
+// moves it into that mailbox's Insurance Waivers folder;
 // and records them in the manifest) and boils its output down to counts. Redacting and uploading to ClubExpress are NOT
 // part of this job: a person has to match each form to its signer(s) first (see waivers-upload.js).
 // Only counts and the script's own fixed messages leave this file: file names and email subjects name members.
@@ -9,7 +10,7 @@ const cp = require("child_process");
 const DEFAULT_OUT = "Z:\\Backup\\ETCC\\Insurance Waivers";
 const TIMEOUT = 15 * 60000;
 // The messages waivers_download.py ends with that are safe to show on the website.
-const KNOWN = [/^Missing .*gmail-app-password\.local/, /^Gmail refused the sign-in/, /^Could not open the mailbox/, /^Gmail search failed/, /^Could not read message \d+/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to Trash/, /membership mailbox/, /^\d+ email\(s\) could not be processed/];
+const KNOWN = [/^Could not open the mailbox/, /^Gmail search failed/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to the Insurance Waivers folder/, /membership mailbox/, /^\d+ email\(s\) could not be processed/];
 
 // Counts from the download's manifest: forms on file, member profiles a waiver was added to (and verified) by the manual
 // upload step, and forms still waiting to be added. null when the manifest cannot be read.
@@ -26,7 +27,7 @@ function emailsFound(stdout) {
   return m ? Number(m[1]) : null;
 }
 
-// The waiver emails the run found (date, sender, subject, message id -- shown only in Admin), their dates, and how many it moved to the Trash or left in the Inbox.
+// The waiver emails the run found (date, sender, subject, message id -- shown only in Admin), their dates, and how many it filed or left in the Inbox.
 function emailOutcome(stdout) {
   const text = String(stdout || "");
   const num = (re) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
@@ -36,7 +37,7 @@ function emailOutcome(stdout) {
     try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [] }); }
     catch (err) { /* a cut-off line */ }
   }
-  return { emailDates, emailList, trashed: num(/^(\d+) email\(s\) moved to Trash\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
+  return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the Insurance Waivers folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
 }
 
 // result of spawnSync -> { ok, saved, message }
@@ -54,7 +55,7 @@ function parseWaiverRun(run) {
   else {
     const known = err.find((l) => KNOWN.some((re) => re.test(l)));
     const type = /^([A-Za-z_.]*(?:Error|Exception|abort))\b/.exec(err[err.length - 1] || "");
-    if (known) message = /^Missing .*gmail-app-password\.local/.test(known) ? "The Gmail app password file (gmail-app-password.local) is missing on the club computer." : known;
+    if (known) message = known;
     else message = "The download script failed" + (type ? " (" + type[1] + ")" : " (exit " + run.status + ")") + ". Run waivers_download.py on the club computer to see why.";
   }
   return { ok: false, saved, message };
@@ -63,7 +64,7 @@ function parseWaiverRun(run) {
 function runWaiverDownload(opts = {}) {
   const env = opts.env || process.env;
   const out = env.MEMBERSHIP_WAIVERS_DIR || DEFAULT_OUT;
-  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--trash"],
+  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"],
     { encoding: "utf8", timeout: TIMEOUT, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, env, { PYTHONIOENCODING: "utf-8" }) });
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }

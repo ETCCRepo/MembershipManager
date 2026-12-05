@@ -2339,7 +2339,7 @@
         return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
       }
       var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waiver job" }),
-        el("div", { class: "hint", text: "Downloads new PDFs from \"Waiver\" emails in the webmaster Gmail Inbox to the insurance waiver folder on the club computer. Each waiver email is copied to the Emails folder there and to the Insurance Waivers folder of etccwebsite.membership@gmail.com, then moved to the Gmail Trash; an email no PDF could be saved from stays in the Inbox. It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
+        el("div", { class: "hint", text: "Processes the \"Waiver\" emails in the Inbox of etccwebsite.membership@gmail.com: saves their PDFs and a copy of each email to the insurance waiver folder on the club computer, then moves the email into that mailbox's Insurance Waivers folder (nothing is deleted). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
       var msg = el("div", { class: "hint", role: "status" });
       function say(cls, text) { msg.className = cls; msg.textContent = text; }
       function call(action, payload, btn, doneText) {

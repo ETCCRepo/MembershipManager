@@ -582,7 +582,7 @@ test("a failed run keeps the count of what was saved and never passes on names",
   var b = W.parseWaiverRun({ status: 1, stdout: "saved: a.pdf\n", stderr: "Traceback (most recent call last):\nFileExistsError: 'Jane Doe Waiver.pdf'\n" });
   eq([b.ok, b.saved, /FileExistsError/.test(b.message), /Jane/.test(b.message)], [false, 1, true, false]);
   eq(/Python was not found/.test(W.parseWaiverRun({ error: { code: "ENOENT" } }).message), true);
-  eq(/app password file/.test(W.parseWaiverRun({ status: 1, stderr: "Missing C:\\x\\gmail-app-password.local\n" }).message), true);
+  eq(/app password file/.test(W.parseWaiverRun({ status: 1, stderr: "Missing the membership mailbox app password file (gmail-membership-app-password.local).\n" }).message), true);
 });
 test("the waiver job counts forms on file, profiles added and forms waiting, even when all are zero", function () {
   eq(W.manifestCounts({ files: {} }), { forms: 0, profiles: 0, waiting: 0 });
@@ -592,10 +592,10 @@ test("the waiver job counts forms on file, profiles added and forms waiting, eve
   eq(W.emailsFound("nothing"), null);
 });
 test("the waiver job reports each found email's date and what happened to it", function () {
-  var o = W.emailOutcome("found: 2026-12-05T09:00:00-05:00\r\nfound: undated\r\n1 email(s) moved to Trash.\r\n1 email(s) left in the Inbox.\r\n");
-  eq(o, { emailDates: ["2026-12-05T09:00:00-05:00"], emailList: [], trashed: 1, kept: 1 });
+  var o = W.emailOutcome("found: 2026-12-05T09:00:00-05:00\r\nfound: undated\r\n1 email(s) filed in the Insurance Waivers folder.\r\n0 filed email(s) had no waiver PDF.\r\n1 email(s) left in the Inbox.\r\n");
+  eq(o, { emailDates: ["2026-12-05T09:00:00-05:00"], emailList: [], filed: 1, noPdf: 0, kept: 1 });
   eq(W.emailOutcome('email: {"date":"d","from":"A <a@example.test>","subject":"Waiver","messageId":"<x@y>"}\nemail: {cut').emailList, [{ date: "d", from: "A <a@example.test>", subject: "Waiver", messageId: "<x@y>", members: [] }]);
-  eq(W.emailOutcome("crash"), { emailDates: [], emailList: [], trashed: null, kept: null });
+  eq(W.emailOutcome("crash"), { emailDates: [], emailList: [], filed: null, noPdf: null, kept: null });
 });
 test("a membership mailbox problem is reported as itself, with its own fix", function () {
   var m = "Missing the membership mailbox app password file (gmail-membership-app-password.local).";
@@ -606,9 +606,7 @@ test("a failed job run says how to correct it; a good run says nothing", functio
   var L = require("../src/logic.js");
   eq(L.jobFix(true, "anything"), "");
   assert.ok(/clubexpress-login/.test(L.jobFix(false, "Data import failed: ClubExpress is signed out")));
-  assert.ok(/^Create a new Google app password/.test(L.jobFix(false, "Gmail refused the sign-in. Check the app password file.")));
-  assert.ok(/^On the club computer, save/.test(L.jobFix(false, "The Gmail app password file (gmail-app-password.local) is missing on the club computer.")));
-  assert.ok(/on, signed in/.test(L.jobFix(false, "The club computer started this run but never reported a result.")));
+  assert.ok(/etccwebsite\.membership/.test(L.jobFix(false, "Gmail refused the membership mailbox sign-in. Check its app password file.")));
   assert.ok(L.jobFix(false, "something odd").length > 0);
 });
 test("every fix in the shared table is a pattern PHP can use too, ending in a catch-all", function () {

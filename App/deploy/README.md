@@ -375,3 +375,5 @@ Every job history row has a **Delete** button (`job_history_delete` -> `membersh
 The waiver history's **Members with waivers** column lists, per found email, the members its forms were added to and verified (from `waivers-manifest.json`); a form not yet added shows as "waiting: <file>".
 
 Since 2026-12-05 the Dashboard email, Membership email and Insurance waiver job cards are in an Admin section called **Jobs**; **Email** holds the Email log and Recovery email.
+
+**Current waiver workflow (2026-12-05, replaces the webmaster-mailbox and Trash steps above):** only the Inbox of etccwebsite.membership@gmail.com is read (`gmail-membership-app-password.local`). Per "Waiver(s)" email: save PDFs, copy the email to `Insurance Waivers\Emails`, move it into that mailbox's `Insurance Waivers` folder. Nothing is deleted; an email whose OneDrive link failed stays in the Inbox. The webmaster mailbox and `gmail-app-password.local` are no longer used.

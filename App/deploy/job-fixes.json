@@ -1,5 +1,9 @@
 [
  [
+  "could not be moved to the Insurance Waivers folder",
+  "The email copies are saved. Move those emails from the membership Inbox to Insurance Waivers by hand, or press Run now to try again."
+ ],
+ [
   "could not be processed",
   "The other emails were processed. Those left in the Inbox are tried again on the next run; if it repeats, run python App\\sync\\waivers_download.py on the club computer to see why."
  ],
@@ -12,16 +16,8 @@
   "In the etccwebsite.membership@gmail.com Gmail, create a label named Insurance Waivers (and make sure it is shown in IMAP), then press Run now."
  ],
  [
-  "copied into the membership mailbox",
-  "The email stayed in the Inbox. Check the membership mailbox has free storage and press Run now again."
- ],
- [
   "never reported",
   "Check that the club computer is on, signed in to Windows and online, then run the job again. Details are in App\\sync\\sync-members.local.log on that computer."
- ],
- [
-  "could not be moved to Trash",
-  "The email copies are saved. Move those waiver emails to Trash by hand in the webmaster Gmail, then check the app password still has access."
  ],
  [
   "signed out|sign in WITH|LoginError",
@@ -30,14 +26,6 @@
  [
   "Chrome profile|in use by",
   "Close any open ClubExpress login window (or wait for the CarShow or Vette Fest sync to finish), then run the job again."
- ],
- [
-  "Gmail refused",
-  "Create a new Google app password for the webmaster Gmail account, put it in App\\sync\\gmail-app-password.local, then press Run now."
- ],
- [
-  "app password file|gmail-app-password",
-  "On the club computer, save a Google app password for the webmaster Gmail account in App\\sync\\gmail-app-password.local, then press Run now."
  ],
  [
   "Gmail search failed|Could not open the mailbox|Could not read message|IMAP|socket|TimeoutError",

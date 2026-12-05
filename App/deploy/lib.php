@@ -2025,7 +2025,7 @@ function membership_dashmail_public($kind = 'dashboard') {
     ];
 }
 
-// ---- Insurance waiver job: on a schedule, the club computer downloads new waiver PDFs from the webmaster Gmail Inbox
+// ---- Insurance waiver job: on a schedule, the club computer processes new waiver emails from the membership mailbox Inbox
 // (sync/waivers_download.py) and reports how many it saved; the site records the run and can email a short notice with
 // the count only. Redacting and uploading to ClubExpress stay manual. It is asked for through the same poll as the emails
 // above and shares their schedule rules (every N days at a time, optional start and end). State: data/waiver-job.json.
@@ -2169,7 +2169,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $t = is_string($d) ? strtotime($d) : false;
         if ($t !== false) $emailDates[] = gmdate('c', $t);
     }
-    $trashed = $num('trashed'); $kept = $num('kept');
+    $filed = $num('filed'); $noPdf = $num('noPdf'); $kept = $num('kept');
     // Who sent each found email and its subject, for the history (Admin only), plus its message id for the Gmail link.
     $emailList = [];
     foreach (array_slice(is_array($stats['emailList'] ?? null) ? $stats['emailList'] : [], 0, 50) as $e) {
@@ -2181,8 +2181,9 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $emailList[] = ['members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
-    if ($trashed !== null) $message .= ' Copied and moved to the Gmail Trash: ' . $trashed . '.';
-    if ($kept) $message .= ' Left in the Inbox (no waiver PDF could be saved from them): ' . $kept . '.';
+    if ($filed !== null) $message .= ' Filed in the Insurance Waivers folder: ' . $filed . '.';
+    if ($noPdf) $message .= ' Of those, with no waiver PDF: ' . $noPdf . '.';
+    if ($kept) $message .= ' Left in the Inbox: ' . $kept . '.';
     $message = trim($message);
     if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
     $sent = 0;
@@ -2193,7 +2194,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     }
     $message = mb_substr(trim($message), 0, 500);
     membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
-    $counts = ['emailList' => $emailList, 'emailDates' => $emailDates, 'trashed' => $trashed, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
+    $counts = ['emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
         $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;
