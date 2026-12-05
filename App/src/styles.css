@@ -351,9 +351,15 @@ table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px
 .data-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 10px 0 12px; padding: 8px 14px; background: #fff; border: 1px solid var(--line); border-left: 4px solid #b0141e; border-radius: 7px; font-size: 13px; color: var(--muted); }
 .data-banner .db-label { font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 12px; }
 .data-banner .db-date { font-size: 16px; color: #1a1a1a; }
-/* Job run histories (Admin): short columns stay as narrow as their text; the long ones wrap and take the room. This
-   also undoes the wide muted first column that .dev-view uses for the two-column system tables. */
-.dev-view .panel table.grid.runs th, .dev-view .panel table.grid.runs td { width: 1%; white-space: nowrap; vertical-align: top; }
-.dev-view .panel table.grid.runs td:first-child { width: 1%; color: inherit; font-weight: 400; }
-.dev-view .panel table.grid.runs td.wrap { width: auto; min-width: 200px; white-space: pre-line; line-height: 1.45; }
-.dev-view .panel table.grid.runs td.wrap { max-width: 320px; }
+/* Job run histories (Admin): everything wraps so a table always fits its card, with no sideways scrolling; the long
+   columns (.wrap) are given the room. This also undoes the wide muted first column .dev-view uses for the system tables. */
+.dev-view .panel table.grid.runs { width: 100%; table-layout: auto; }
+.dev-view .panel table.grid.runs th, .dev-view .panel table.grid.runs td { width: auto; white-space: normal; vertical-align: top; overflow-wrap: anywhere; padding: 6px 6px; line-height: 1.4; }
+.dev-view .panel table.grid.runs th, .dev-view .panel table.grid.runs th .tk-th-inner { white-space: normal; overflow-wrap: normal; }
+.dev-view .panel table.grid.runs td:first-child { width: 14%; color: inherit; font-weight: 400; }
+.dev-view .panel table.grid.runs td.wrap { width: 24%; white-space: pre-line; }
+.dev-view .panel table.grid.runs td:last-child { overflow-wrap: normal; }
+/* Phones: each cell keeps a readable width by shrinking the text a little. */
+@media (max-width: 700px) { .dev-view .panel table.grid.runs { font-size: 11px; } .dev-view .panel table.grid.runs .btn { padding: 4px 6px; font-size: 11px; } }
+.dev-view .panel table.grid.runs th .tk-th-label { flex: 0 1 auto; min-width: 0; }
+.dev-view .panel table.grid.runs th .tk-th-inner { gap: 2px; }
