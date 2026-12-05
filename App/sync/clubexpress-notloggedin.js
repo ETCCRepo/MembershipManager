@@ -4,8 +4,9 @@
 // (report group 4) -> "Members who have not logged in" (report 73) -> Date Options: All Records -> Output: CSV.
 // Steps 1-2 of that wizard are WebForms postbacks on www.etccwebsite.com and are posted directly (as the roster export
 // does). The final "Run Report" is a GET to reports.clubexpress.com, which refuses headless Chrome (403), so this runs a
-// VISIBLE Chrome window and lets that real browser open the report address itself -- nothing is disguised. A window
-// therefore appears briefly on the club computer while it runs (the scheduled task runs only while the user is signed in).
+// real (not headless) Chrome window and lets that browser open the report address itself -- nothing is disguised. The
+// window is opened on a separate hidden Windows desktop so it cannot interrupt anyone (--show opens it in view). The scheduled task runs
+// only while the user is signed in.
 //
 // Columns returned (2026-11-30): Name, Location, Email, Phone, Join Date, Exp Date, Last Renewal. No member number,
 // so the website matches rows to the roster by email.
@@ -13,7 +14,9 @@
 //   node sync/clubexpress-notloggedin.js            export to the default folder
 const fs = require("fs");
 const path = require("path");
-const { LoginError, openContext, readPeopleTab, BASE, CLUB_ID } = require("./clubexpress-common");
+const os = require("os");
+const cp = require("child_process");
+const { LoginError, openContext, readPeopleTab, BASE, CLUB_ID, OFFSCREEN_ARGS } = require("./clubexpress-common");
 
 const REPORT_GROUP = "4";  // Website Traffic
 const REPORT_ID = "73";    // Members who have not logged in
@@ -50,11 +53,30 @@ async function postStep(page, url, fields, expect) {
   await page.setContent(html.replace(/<script[\s\S]*?<\/script>/gi, ""));
 }
 
+// Windows: the same export, run as its own process on a hidden desktop (run-hidden-desktop.ps1) so its Chrome window can
+// never take the keyboard or cover anyone's work -- off the screen alone still stole focus for a couple of seconds.
+function exportOnHiddenDesktop({ destDir, log }) {
+  const out = path.join(os.tmpdir(), "etcc-nli-" + process.pid + ".log");
+  const command = 'cmd.exe /d /s /c ""' + process.execPath + '" "' + __filename + '" > "' + out + '" 2>&1"';
+  const run = cp.spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(__dirname, "run-hidden-desktop.ps1")],
+    { cwd: path.join(__dirname, ".."), encoding: "utf8", windowsHide: true, timeout: 11 * 60000,
+      env: Object.assign({}, process.env, { ETCC_DESKTOP_COMMAND: command, MEMBERSHIP_ON_HIDDEN_DESKTOP: "1", MEMBERSHIP_NLI_DIR: destDir }) });
+  let text = "";
+  try { text = fs.readFileSync(out, "utf8"); fs.unlinkSync(out); } catch (e) { /* the child never started */ }
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  lines.filter((l) => !/^FAILED: /.test(l)).forEach((l) => log(l));
+  const done = /-> (not-logged-in-\d{8}\.csv)/.exec(text);
+  if (run.status === 0 && done) return path.join(destDir, done[1]);
+  const failed = lines.find((l) => /^FAILED: /.test(l));
+  throw new Error(failed ? failed.slice(8) : "The not-logged-in export did not run on the hidden desktop (exit " + run.status + ") " + String(run.stderr || "").replace(/\s+/g, " ").slice(0, 150));
+}
+
 async function exportNotLoggedInCsv({ destDir, log }) {
-  const context = await openContext({ headless: false });
+  if (process.platform === "win32" && !process.argv.includes("--show") && !process.env.MEMBERSHIP_ON_HIDDEN_DESKTOP) return exportOnHiddenDesktop({ destDir, log });
+  const context = await openContext({ headless: false, args: process.argv.includes("--show") ? [] : OFFSCREEN_ARGS });
   try {
     const page = await context.newPage();
-    log("Opening ClubExpress for the not-logged-in report (a Chrome window will appear briefly)");
+    log("Opening ClubExpress for the not-logged-in report (in a Chrome window that stays out of sight)");
     const tab = await readPeopleTab(page);
     if (!tab.live) throw new LoginError("ClubExpress is signed out -- run:  node sync\\clubexpress-login.js  and sign in WITH \"Remember Me\" ticked.");
 

@@ -24,7 +24,7 @@ const go = async (p, url) => { await p.goto(url, { waitUntil: "load", timeout: 6
 
 async function open() {
   // The popups need a real (not headless) window, so it is parked far off the screen. --show brings it into view.
-  const hidden = process.argv.includes("--show") ? [] : ["--window-position=-32000,-32000", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"];
+  const hidden = process.argv.includes("--show") ? [] : c.OFFSCREEN_ARGS;
   const context = await c.openContext({ headless: false, args: hidden });
   if (!(await c.sessionIsLive(context))) { await context.close(); throw new c.LoginError("Not signed in to ClubExpress. Run: node sync/clubexpress-login.js"); }
   const page = await context.newPage();

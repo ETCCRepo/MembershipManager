@@ -27,6 +27,10 @@ class LoginError extends Error {}
 
 // Opens the profile with the system's real Google Chrome (the browser the officer signed in with). Chrome allows
 // one process per profile folder, so a busy profile is retried rather than failing an unattended run.
+// For jobs that need a real (not headless) window but must not get in the way: the window is parked far off the screen and
+// told not to slow down just because it cannot be seen. --show on the command line brings it into view.
+const OFFSCREEN_ARGS = ["--window-position=-32000,-32000", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"];
+
 async function openContext({ headless = true, attempts = 4, waitMs = 15000, args = [] } = {}) {
   fs.mkdirSync(PROFILE_DIR, { recursive: true });
   let lastErr = null;
@@ -84,6 +88,7 @@ async function sessionIsLive(context) {
 }
 
 module.exports = {
+  OFFSCREEN_ARGS,
   BASE, CLUB_ID, CONTROL_PANEL_URL, PEOPLE_TAB_URL, DEFAULT_MEMBER_DATA_URL, DEFAULT_EXPORT_POPUP_URL,
   PROFILE_DIR, LoginError, openContext, persistentCookies, readPeopleTab, sessionIsLive,
 };
