@@ -23,11 +23,11 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 
 ## Session log
 
-### 2026-12-05 — Scheduled insurance waiver job (branch `feature/waiver-download-job`; NOT pushed, NOT deployed)
+### 2026-12-05 — Scheduled insurance waiver job (merged to `main`, deployed v2026.12.05.10.26, pushed)
 - Admin -> Email -> **Insurance waiver job**, same pattern as the two scheduled emails: `waiverPanel` in `App/src/app.js`, `membership_waiver_*` in `lib.php` (`data/waiver-job.json`), `members-sync.php` poll key `waivers` and status `waivers`, `developer.php` actions `waiver_save` / `waiver_run`, `sync/waivers-job.js` on the PC. Details: `App/deploy/README.md`.
 - Download only; optional count-only notice email. Redaction and ClubExpress upload stay manual.
 - Its history times are shown in the browser's local time (12-hour); the older email panels still show Eastern.
-- **Open:** push and deploy need the owner's OK. The club PC's task runs the scripts from the main checkout, so that checkout must be on a commit containing this before the job can run. Not yet run against real Gmail or viewed in a browser. `ftp-deploy.sh` needs no change (no new server files).
+- **Deployed 2026-12-05** with the owner's OK. 84 Node + 6 Python tests passed, PHP syntax-checked, panel viewed in a local copy with synthetic data; live `members-sync.php` answers a waiver result with 409 when nothing is claimed. The schedule is OFF until enabled in Admin; not yet run against real Gmail from the scheduled task. `ftp-deploy.sh` needed no change.
 
 ### 2026-12-03 — Scheduled Dashboard and Membership emails, Run on another PC (checkpoint v2026.12.03.13.17, pushed `c5d5d7e`)
 - **State at wrap-up:** live build = **v2026.12.03.13.17** (= `App/version.json`) = commit `c5d5d7e`, pushed; no undeployed code (this entry is documentation only). 81 Node tests pass. Changed PHP passed `php -l` (PHP is at `C:\tools\php85\php.exe`); `npm test` does not execute it. Claude did not view the live logged-in Admin panels.
