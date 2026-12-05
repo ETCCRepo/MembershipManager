@@ -219,7 +219,7 @@ if ($action === 'dashmail_send') {
 }
 
 if ($action === 'jobnotify_save') {
-    $err = membership_job_notify_save($body['jobs'] ?? [], $body['recipients'] ?? '');
+    $err = membership_job_notify_save((string)($body['job'] ?? ''), (string)($body['mode'] ?? ''), $body['recipients'] ?? '');
     if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
     dev_out(200, array_merge(dev_status(), ['message' => 'Job result email settings saved.']));
 }

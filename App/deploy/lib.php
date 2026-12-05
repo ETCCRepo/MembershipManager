@@ -2214,7 +2214,7 @@ function membership_waiver_public() {
     ];
 }
 
-// ---- Job result emails (Admin -> Job result emails): for each job, email nothing, only failures, or every run, with why
+// ---- Job result emails (set in each job's own Admin card): for each job, email nothing, only failures, or every run, with why
 // it failed and how to correct it. Results are queued while a job is being recorded and sent after the request has
 // finished its work, so no email is ever sent while a data file is locked. State: data/job-notify.json.
 const MEMBERSHIP_JOBS = ['sync' => 'Data import', 'dashboard' => 'Dashboard email', 'membership' => 'Membership email', 'waivers' => 'Insurance waiver job', 'reeder' => 'Reeder Rewards email'];
@@ -2224,21 +2224,28 @@ function membership_job_notify_file() { return membership_data_dir() . '/job-not
 function membership_job_notify_read() {
     $d = membership_read_json(membership_job_notify_file(), []);
     if (!is_array($d)) $d = [];
-    $jobs = [];
-    foreach (MEMBERSHIP_JOBS as $k => $_) { $v = $d['jobs'][$k] ?? 'off'; $jobs[$k] = in_array($v, ['off', 'fail', 'all'], true) ? $v : 'off'; }
-    return ['jobs' => $jobs, 'recipients' => (string)($d['recipients'] ?? '')];
+    $jobs = []; $to = [];
+    foreach (MEMBERSHIP_JOBS as $k => $_) {
+        $v = $d['jobs'][$k] ?? 'off';
+        $jobs[$k] = in_array($v, ['off', 'fail', 'all'], true) ? $v : 'off';
+        $to[$k] = (string)($d['to'][$k] ?? ($d['recipients'] ?? '')); // 'recipients' = the earlier one-list setting
+    }
+    return ['jobs' => $jobs, 'to' => $to];
 }
 
-// Returns '' or an error message. Blank recipients = the admin mailbox.
-function membership_job_notify_save($jobs, $recipients) {
+// Saves one job's setting (each job's card has its own). Returns '' or an error message. Blank recipients = the admin mailbox.
+function membership_job_notify_save($job, $mode, $recipients) {
+    if (!isset(MEMBERSHIP_JOBS[$job]) || !in_array($mode, ['off', 'fail', 'all'], true)) return 'Choose Off, Failures only or Every run.';
     $bad = [];
     foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
     if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
-    $clean = [];
-    foreach (MEMBERSHIP_JOBS as $k => $_) { $v = is_array($jobs) ? ($jobs[$k] ?? 'off') : 'off'; $clean[$k] = in_array($v, ['off', 'fail', 'all'], true) ? $v : 'off'; }
     $list = implode("\n", membership_dashmail_recipient_list($recipients));
     $file = membership_job_notify_file();
-    $ok = membership_with_lock($file, function () use ($file, $clean, $list) { return membership_write_json($file, ['jobs' => $clean, 'recipients' => $list]) ? true : false; });
+    $ok = membership_with_lock($file, function () use ($file, $job, $mode, $list) {
+        $set = membership_job_notify_read();
+        $set['jobs'][$job] = $mode; $set['to'][$job] = $list;
+        return membership_write_json($file, $set) ? true : false;
+    });
     return $ok ? '' : 'Could not save. Nothing was changed.';
 }
 
@@ -2271,9 +2278,9 @@ function membership_job_results_send() {
             global $SMTP_HOST, $SMTP_PORT, $SMTP_USER, $SMTP_PASS, $SMTP_FROM;
             @include __DIR__ . '/secrets.php';
         }
-        $to = membership_dashmail_recipient_list($set['recipients']);
-        if (!$to) $to = [membership_mail_recipient()];
         foreach ($due as $r) {
+            $to = membership_dashmail_recipient_list($set['to'][$r['job']]);
+            if (!$to) $to = [membership_mail_recipient()];
             $name = MEMBERSHIP_JOBS[$r['job']];
             $subject = $name . ': ' . ($r['ok'] ? 'succeeded' : 'FAILED');
             $when = new DateTime('@' . $r['at']);
