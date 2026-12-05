@@ -77,6 +77,11 @@ if (($body['status'] ?? '') === 'dashboardFailed') {
     sync_out(200, ['ok' => true, 'recorded' => 'failure']);
 }
 
+// Text of saved waiver emails, for history rows recorded without it (sync/waivers-backfill.js).
+if (($body['status'] ?? '') === 'waiverEmails') {
+    sync_out(200, ['ok' => true, 'filled' => membership_waiver_backfill($body['emailList'] ?? [])]);
+}
+
 // Insurance waiver job: how the download on the club computer went (a count, never names).
 if (($body['status'] ?? '') === 'waivers') {
     @include __DIR__ . '/secrets.php';

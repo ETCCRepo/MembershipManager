@@ -381,3 +381,5 @@ Since 2026-12-05 the Dashboard email, Membership email and Insurance waiver job 
 The Admin card is now **Insurance waivers**, with **Email to read from** (default etccwebsite.membership@gmail.com) and **Folder to file in** (default Insurance Waivers), sent to the PC with each claim (`--account`, `--folder`). Password file per mailbox: membership `gmail-membership-app-password.local`, webmaster `gmail-app-password.local`, any other `gmail-<name before @>-app-password.local` (all git-ignored).
 
 Waiver history **View email** shows the email inside Admin (date, From, Subject, attachment names, up to 4000 characters of text with 13-19 digit runs hidden; attachment contents stay on the PC). The Gmail link beside it works only in a browser signed in to that mailbox.
+
+The Gmail link was removed (it opened whichever account the browser defaulted to). Rows recorded without the email text can be filled from the saved copies: `node sync/waivers-backfill.js` on the club computer.

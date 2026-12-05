@@ -319,6 +319,22 @@ def process_all(imap, uids, out, manifest, dry_run, folder, fetch_link=onedrive_
     return total, outcome, problems, failed, no_pdf
 
 
+def describe_saved(out):
+    """The "email: {...}" line for every saved .eml copy, for filling in history rows (waivers-backfill.js). Reads only
+    this computer's files."""
+    folder = os.path.join(out, "Emails")
+    lines = []
+    for name in sorted(os.listdir(folder) if os.path.isdir(folder) else []):
+        if not name.lower().endswith(".eml"):
+            continue
+        with open(os.path.join(folder, name), "rb") as f:
+            msg = email.message_from_bytes(f.read(), policy=policy.default)
+        lines.append("email: " + json.dumps({"date": "", "from": str(msg.get("From", ""))[:200], "subject": str(msg.get("Subject", ""))[:200],
+                                            "messageId": str(msg.get("Message-ID", "")).strip()[:250], "members": [],
+                                            "body": email_text(msg), "attachments": attachment_names(msg)}))
+    return lines
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=DEFAULT_OUT)
@@ -326,7 +342,12 @@ def main():
     ap.add_argument("--file", action="store_true", help="move each processed waiver email into the filing folder")
     ap.add_argument("--account", default=ACCOUNT, help="the Gmail mailbox whose Inbox is read")
     ap.add_argument("--folder", default=FILE_FOLDER, help="the folder in that mailbox the emails are moved to")
+    ap.add_argument("--describe-saved", action="store_true", help="print the saved email copies; touches no mailbox")
     args = ap.parse_args()
+
+    if args.describe_saved:
+        print("\n".join(describe_saved(args.out)))
+        return
 
     account, wanted = args.account.strip().lower(), args.folder.strip() or FILE_FOLDER
     if not re.fullmatch(r"[^@\s]+@[^@\s]+", account):

@@ -2436,9 +2436,6 @@
                 view.addEventListener("click", function () { showFoundEmail(m, m.date ? localTime(m.date) : ""); });
                 block.appendChild(view);
               }
-              // The Gmail copy: only works in a browser already signed in to that mailbox.
-              var acct = r.account || "etccwebsite.membership@gmail.com";
-              if (m.messageId) block.appendChild(el("div", {}, [el("a", { href: "https://mail.google.com/mail/u/" + encodeURIComponent(acct) + "/#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer", title: "Sign in to " + acct + " first" }, ["Gmail (sign in to " + acct + ")"])]));
               mailCell.appendChild(block);
             });
             if (!mails.length && (r.emailDates || []).length) mailCell.appendChild(el("div", { text: r.emailDates.map(localTime).join("; ") }));

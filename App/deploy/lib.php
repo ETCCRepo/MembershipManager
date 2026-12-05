@@ -2158,6 +2158,40 @@ function membership_waiver_notify($count, $to) {
     return $sent;
 }
 
+// The email's text for the "View email" window: control characters removed, anything card-like hidden again.
+function membership_waiver_email_parts($e) {
+    $text = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', (string)($e['body'] ?? ''));
+    $text = mb_substr(preg_replace('/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/', '[number hidden]', (string)$text), 0, 4000);
+    $files = [];
+    foreach (array_slice(is_array($e['attachments'] ?? null) ? $e['attachments'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 150); if ($n !== '') $files[] = $n; }
+    return [$text, $files];
+}
+
+// Fills the text and attachment names into history entries recorded without them (sent from the saved copies on the club
+// computer), matched by message id. Returns how many entries were filled.
+function membership_waiver_backfill($list) {
+    $byId = [];
+    foreach (array_slice(is_array($list) ? $list : [], 0, 50) as $e) {
+        if (!is_array($e)) continue;
+        $mid = trim((string)($e['messageId'] ?? ''), " <>\t\r\n");
+        if ($mid !== '') $byId[$mid] = membership_waiver_email_parts($e);
+    }
+    $filled = 0;
+    membership_waiver_update(function ($d) use ($byId, &$filled) {
+        foreach ($d['history'] ?? [] as $i => $run) {
+            foreach ($run['emailList'] ?? [] as $k => $m) {
+                if (isset($m['body']) || empty($m['messageId']) || !isset($byId[$m['messageId']])) continue;
+                list($text, $files) = $byId[$m['messageId']];
+                $d['history'][$i]['emailList'][$k]['body'] = $text;
+                $d['history'][$i]['emailList'][$k]['attachments'] = $files;
+                $filled++;
+            }
+        }
+        return $filled ? $d : false;
+    });
+    return $filled;
+}
+
 // Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
 // failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
 function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
@@ -2190,11 +2224,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $mid = trim((string)($e['messageId'] ?? ''), " <>\t\r\n");
         $names = [];
         foreach (array_slice(is_array($e['members'] ?? null) ? $e['members'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 120); if ($n !== '') $names[] = $n; }
-        // The email's text for the "View email" window: control characters removed, anything card-like hidden again.
-        $text = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', (string)($e['body'] ?? ''));
-        $text = mb_substr(preg_replace('/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/', '[number hidden]', (string)$text), 0, 4000);
-        $files = [];
-        foreach (array_slice(is_array($e['attachments'] ?? null) ? $e['attachments'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 150); if ($n !== '') $files[] = $n; }
+        list($text, $files) = membership_waiver_email_parts($e);
         $emailList[] = ['body' => $text, 'attachments' => $files, 'members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
