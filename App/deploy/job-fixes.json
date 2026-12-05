@@ -1,7 +1,15 @@
 [
  [
-  "could not be moved to the Insurance Waivers folder",
-  "The email copies are saved. Move those emails from the membership Inbox to Insurance Waivers by hand, or press Run now to try again."
+  "could not be moved to the filing folder",
+  "The email copies are saved. Move those emails from the Inbox to the filing folder by hand, or press Run now to try again."
+ ],
+ [
+  "folder was not found in the",
+  "In the mailbox being read, create a Gmail label with the name set under Folder to file in (or correct that setting), then press Run now."
+ ],
+ [
+  "chosen mailbox app password file|chosen mailbox sign-in",
+  "Create a Google app password for the mailbox set under Email to read from and save it on the club computer in the App\\sync file named in the message, then press Run now."
  ],
  [
   "could not be processed",
@@ -10,10 +18,6 @@
  [
   "membership mailbox app password file|membership mailbox sign-in",
   "Create a Google app password for etccwebsite.membership@gmail.com and save it on the club computer in App\\sync\\gmail-membership-app-password.local, then press Run now."
- ],
- [
-  "Insurance Waivers folder",
-  "In the etccwebsite.membership@gmail.com Gmail, create a label named Insurance Waivers (and make sure it is shown in IMAP), then press Run now."
  ],
  [
   "never reported",

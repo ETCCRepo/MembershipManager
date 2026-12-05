@@ -90,7 +90,7 @@ class Waivers(unittest.TestCase):
 
     def test_ignores_the_websites_own_mail_about_the_job(self):
         with tempfile.TemporaryDirectory() as out:
-            for subject in ("Insurance waiver job: succeeded", "Insurance waiver job: FAILED", "3 new insurance waivers are waiting for review"):
+            for subject in ("Insurance waiver job: succeeded", "Insurance waiver job: FAILED", "Insurance waivers: succeeded", "3 new insurance waivers are waiting for review"):
                 self.assertEqual(w.handle_message(mail(subject), out, {"files": {}}, file_away=lambda: 1 / 0)[1], "other")
             self.assertEqual(w.handle_message(mail("WAIVERS"), out, {"files": {}}, file_away=lambda: True)[1], "filed")
 
@@ -122,6 +122,13 @@ class Waivers(unittest.TestCase):
             meta = {}
             w.handle_message(mail("Waiver"), out, {"files": {}}, meta=meta)
             self.assertEqual(meta["members"], ["waiting: 2026-12-01 Jane Doe Waiver.pdf"])
+
+    def test_each_mailbox_has_its_own_password_file_and_any_folder_can_be_chosen(self):
+        self.assertEqual(w.password_file_for("ETCCwebsite.Membership@gmail.com"), w.PASSWORD_FILE)
+        self.assertTrue(w.password_file_for("etccwebsite.webmanager@gmail.com").endswith("gmail-app-password.local"))
+        self.assertEqual(os.path.dirname(w.password_file_for("..%2f..%2fx@gmail.com")), w.HERE)
+        lines = [b'(\\X) "/" "Members/Forms"']
+        self.assertEqual((w.find_folder(lines, "members/forms"), w.find_folder(lines, "Forms"), w.find_folder(lines, "Other")), ('"Members/Forms"', '"Members/Forms"', None))
 
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")

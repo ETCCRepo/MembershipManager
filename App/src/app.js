@@ -1861,7 +1861,7 @@
     // remove files (a web page cannot change a PC itself, so each is run there by hand).
     var pcBox = el("div", { class: "panel" });
     pcBox.appendChild(el("h3", { text: "Run on another PC" }));
-    pcBox.appendChild(el("div", { class: "hint", text: "The member sync, the Dashboard and Membership emails and the insurance waiver download run on one Windows 10 or 11 PC. Use these files to install them on a PC or remove them from one. Claude is not needed." }));
+    pcBox.appendChild(el("div", { class: "hint", text: "The member sync, the Dashboard and Membership emails and the insurance waivers job run on one Windows 10 or 11 PC. Use these files to install them on a PC or remove them from one. Claude is not needed." }));
     var pcMsg = el("div", { class: "hint", role: "status" });
     function pcButton(label, which, cls) {
       var btn = el("button", { class: cls, type: "button" }, [label]);
@@ -2338,8 +2338,8 @@
         var d = new Date(iso);
         return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
       }
-      var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waiver job" }),
-        el("div", { class: "hint", text: "Processes the \"Waiver\" emails in the Inbox of etccwebsite.membership@gmail.com: saves their PDFs and a copy of each email to the insurance waiver folder on the club computer, then moves the email into that mailbox's Insurance Waivers folder (nothing is deleted). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
+      var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waivers" }),
+        el("div", { class: "hint", text: "Processes the \"Waiver\" emails in the Inbox of the mailbox below: saves their PDFs and a copy of each email to the insurance waiver folder on the club computer, then moves the email into the folder below (nothing is deleted). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
       var msg = el("div", { class: "hint", role: "status" });
       function say(cls, text) { msg.className = cls; msg.textContent = text; }
       function call(action, payload, btn, doneText) {
@@ -2367,7 +2367,12 @@
       var start = el("input", { type: "date", "aria-label": "Start date" }); start.value = ws.startDate || "";
       var end = el("input", { type: "date", "aria-label": "End date" }); end.value = ws.endDate || "";
       var to = el("textarea", { rows: "3", "aria-label": "Notice recipients", placeholder: "One email address per line (optional)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); to.value = ws.recipients || "";
+      var readFrom = el("input", { type: "email", maxlength: "200", "aria-label": "Email to read from", style: "width:100%;max-width:460px" }); readFrom.value = ws.readFrom || "etccwebsite.membership@gmail.com";
+      var folder = el("input", { type: "text", maxlength: "100", "aria-label": "Folder to file in", style: "width:100%;max-width:460px" }); folder.value = ws.folder || "Insurance Waivers";
       box.appendChild(el("h4", { text: "Settings" }));
+      box.appendChild(el("label", { class: "ctl stack" }, ["Email to read from", readFrom]));
+      box.appendChild(el("label", { class: "ctl stack" }, ["Folder to file in", folder]));
+      box.appendChild(el("div", { class: "hint", text: "The folder is a Gmail label in that mailbox. The club computer needs an app password file for the mailbox; if it is missing, the run's history row names the file." }));
       box.appendChild(el("label", { class: "ctl" }, [on, " Enable the scheduled download (untick to disable, then press Save settings; Run now still works)"]));
       box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: "Scheduled download is currently " + (ws.enabled ? "ENABLED." : "DISABLED.") }));
       box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Every ", days, " days at ", time, " (Eastern)"])]));
@@ -2376,7 +2381,7 @@
       box.appendChild(el("div", { class: "hint", text: "The notice gives only the number of new waivers: no names or files. Up to 25 plain addresses; leave blank for no email." }));
       var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
       save.addEventListener("click", function () {
-        call("waiver_save", { enabled: on.checked, everyDays: Number(days.value) || 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Waiver job settings saved.");
+        call("waiver_save", { readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: Number(days.value) || 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
       });
       var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
       run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });
@@ -2409,7 +2414,7 @@
               var block = el("div", { style: "margin-top:6px" }, [el("div", { style: "font-weight:600", text: m.subject || "(no subject)" }),
                 el("div", { text: m.from || "" }), el("div", { text: m.date ? localTime(m.date) : "" })]);
               // Opens the copy in the membership mailbox (the person must be signed in to that account).
-              if (m.messageId) block.appendChild(el("a", { href: "https://mail.google.com/mail/u/?authuser=etccwebsite.membership%40gmail.com#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer" }, ["Open email"]));
+              if (m.messageId) block.appendChild(el("a", { href: "https://mail.google.com/mail/u/?authuser=" + encodeURIComponent(r.account || "etccwebsite.membership@gmail.com") + "#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer" }, ["Open email"]));
               mailCell.appendChild(block);
             });
             if (!mails.length && (r.emailDates || []).length) mailCell.appendChild(el("div", { text: r.emailDates.map(localTime).join("; ") }));

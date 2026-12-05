@@ -230,9 +230,9 @@ if ($action === 'jobnotify_save') {
 }
 
 if ($action === 'waiver_save') {
-    $err = membership_waiver_save(!empty($body['enabled']), $body['everyDays'] ?? 1, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['startDate'] ?? '', $body['endDate'] ?? '');
+    $err = membership_waiver_save(!empty($body['enabled']), $body['everyDays'] ?? 1, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['startDate'] ?? '', $body['endDate'] ?? '', $body['readFrom'] ?? null, $body['folder'] ?? null);
     if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
-    dev_out(200, array_merge(dev_status(), ['message' => 'Waiver job settings saved.']));
+    dev_out(200, array_merge(dev_status(), ['message' => 'Insurance waivers settings saved.']));
 }
 
 if ($action === 'waiver_run') {

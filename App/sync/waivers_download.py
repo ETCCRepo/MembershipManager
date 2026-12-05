@@ -39,7 +39,7 @@ MANIFEST = "waivers-manifest.json"
 FILE_FOLDER = "Insurance Waivers"  # where processed emails go; matched ignoring case, also as a sub-folder
 SUBJECT_RE = re.compile(r"\bwaivers?\b", re.IGNORECASE)
 # The website's own mail about this job also says "waiver" in its subject: never treat it as a waiver email.
-OWN_MAIL_RE = re.compile(r"^(Insurance waiver job: (succeeded|FAILED)|\d+ new insurance waivers? (is|are) waiting for review)$")
+OWN_MAIL_RE = re.compile(r"^(Insurance (waiver job|waivers): (succeeded|FAILED)|\d+ new insurance waivers? (is|are) waiting for review)$")
 CLUB_SENDER_RE = re.compile(r"etccwebsite\.[a-z]+@gmail\.com", re.IGNORECASE)
 LINK_RE = re.compile(r"""https://1drv\.ms/[^\s"'<>]+""")
 MAX_PDF = 25 * 1024 * 1024
@@ -195,11 +195,31 @@ def save_email(raw, out):
     return path
 
 
+def password_file_for(account):
+    """Each mailbox has its own app password file on this computer. The name comes only from the address's local part."""
+    account = account.strip().lower()
+    if account == ACCOUNT:
+        return PASSWORD_FILE
+    if account == "etccwebsite.webmanager@gmail.com":
+        return os.path.join(HERE, "gmail-app-password.local")
+    local = re.sub(r"[^a-z0-9._+-]", "", account.split("@")[0]).strip(".") or "mailbox"
+    return os.path.join(HERE, f"gmail-{local}-app-password.local")
+
+
+def is_own_mail(imap, uid):
+    """True for the website's own mail about this job (it says "waiver" too). Only the subject line is fetched."""
+    status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+    if status != "OK" or not isinstance(parts[0], tuple):
+        return False
+    subject = str(email.message_from_bytes(parts[0][1], policy=policy.default).get("Subject", ""))
+    return bool(OWN_MAIL_RE.match(subject.strip()))
+
+
 def find_folder(list_lines, wanted=FILE_FOLDER):
-    """The quoted mailbox name from IMAP LIST lines whose last part is the wanted folder, or None."""
+    """The quoted mailbox name from IMAP LIST lines that is the wanted folder (its full path or its last part), or None."""
     for line in list_lines:
         m = re.search(r' "/" (.+)$', line.decode("ascii", "replace") if isinstance(line, bytes) else line)
-        if m and m.group(1).strip('"').split("/")[-1].strip().lower() == wanted.lower():
+        if m and wanted.lower() in (m.group(1).strip('"').strip().lower(), m.group(1).strip('"').split("/")[-1].strip().lower()):
             name = m.group(1).strip('"')
             return '"' + name + '"'
     return None
@@ -277,12 +297,19 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--dry-run", action="store_true", help="list what would be saved; write nothing")
-    ap.add_argument("--file", action="store_true", help="move each processed waiver email into the Insurance Waivers folder")
+    ap.add_argument("--file", action="store_true", help="move each processed waiver email into the filing folder")
+    ap.add_argument("--account", default=ACCOUNT, help="the Gmail mailbox whose Inbox is read")
+    ap.add_argument("--folder", default=FILE_FOLDER, help="the folder in that mailbox the emails are moved to")
     args = ap.parse_args()
 
-    if not os.path.exists(PASSWORD_FILE):
-        sys.exit("Missing the membership mailbox app password file (gmail-membership-app-password.local).")
-    with open(PASSWORD_FILE, encoding="utf-8-sig") as f:
+    account, wanted = args.account.strip().lower(), args.folder.strip() or FILE_FOLDER
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+", account):
+        sys.exit("The chosen mailbox address is not valid.")
+    label = "membership mailbox" if account == ACCOUNT else "chosen mailbox"
+    password_file = password_file_for(account)
+    if not os.path.exists(password_file):
+        sys.exit(f"Missing the {label} app password file ({os.path.basename(password_file)}).")
+    with open(password_file, encoding="utf-8-sig") as f:
         password = "".join(f.read().split())
     os.makedirs(args.out, exist_ok=True)
     manifest = load_manifest(args.out)
@@ -290,32 +317,31 @@ def main():
     imap = imaplib.IMAP4_SSL("imap.gmail.com", timeout=90)
     try:
         try:
-            imap.login(ACCOUNT, password)
+            imap.login(account, password)
         except imaplib.IMAP4.error:
-            sys.exit("Gmail refused the membership mailbox sign-in. Check its app password file.")
+            sys.exit(f"Gmail refused the {label} sign-in. Check its app password file.")
         filing = args.file and not args.dry_run
         folder = None
         if filing:
             status, lines = imap.list()
-            folder = find_folder(lines or []) if status == "OK" else None
+            folder = find_folder(lines or [], wanted) if status == "OK" else None
             if not folder:
-                sys.exit("The Insurance Waivers folder was not found in the membership mailbox.")
+                sys.exit(f"The {wanted} folder was not found in the {label}.")
         status, _ = imap.select("INBOX", readonly=not filing)  # owner's rule: the Inbox only
         if status != "OK":
             sys.exit("Could not open the mailbox.")
-        status, data = imap.uid("SEARCH", "X-GM-RAW",
-                                '"subject:(waiver OR waivers) -subject:\\"insurance waiver job\\" -subject:\\"waiting for review\\""')
+        status, data = imap.uid("SEARCH", "X-GM-RAW", '"subject:(waiver OR waivers)"')
         if status != "OK":
             sys.exit("Gmail search failed.")
-        uids = data[0].split()
+        uids = [u for u in data[0].split() if not is_own_mail(imap, u)]
         print(f"{len(uids)} email(s) in the Inbox with Waiver/Waivers in the subject.")
         total, outcome, problems, failed, no_pdf = process_all(imap, uids, args.out, manifest, args.dry_run, folder)
         print(f"{total} new PDF(s). Output folder: {args.out}")
-        print(f"{outcome.get('filed', 0)} email(s) filed in the Insurance Waivers folder.")
+        print(f"{outcome.get('filed', 0)} email(s) filed in the folder.")
         print(f"{no_pdf} filed email(s) had no waiver PDF.")
         print(f"{outcome.get('kept', 0)} email(s) left in the Inbox.")
         if outcome.get("file-failed"):
-            sys.exit(f"{outcome['file-failed']} email(s) could not be moved to the Insurance Waivers folder.")
+            sys.exit(f"{outcome['file-failed']} email(s) could not be moved to the filing folder.")
         if problems:
             sys.exit(f"{len(problems)} OneDrive link(s) could not be downloaded.")
         if failed:

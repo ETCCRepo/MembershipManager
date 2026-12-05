@@ -2029,6 +2029,10 @@ function membership_dashmail_public($kind = 'dashboard') {
 // (sync/waivers_download.py) and reports how many it saved; the site records the run and can email a short notice with
 // the count only. Redacting and uploading to ClubExpress stay manual. It is asked for through the same poll as the emails
 // above and shares their schedule rules (every N days at a time, optional start and end). State: data/waiver-job.json.
+const MEMBERSHIP_WAIVER_MAILBOX = 'etccwebsite.membership@gmail.com';
+const MEMBERSHIP_WAIVER_FOLDER = 'Insurance Waivers';
+function membership_waiver_folder_ok($f) { return is_string($f) && preg_match('/^[^"\\\\\x00-\x1f*%]{1,100}$/', $f) === 1 && trim($f) !== ''; }
+
 function membership_waiver_file() { return membership_data_dir() . '/waiver-job.json'; }
 
 function membership_waiver_read() {
@@ -2038,6 +2042,8 @@ function membership_waiver_read() {
     $time = (string)($d['time'] ?? '07:00');
     return [
         'kind' => 'waivers',
+        'readFrom' => filter_var((string)($d['readFrom'] ?? ''), FILTER_VALIDATE_EMAIL) ? (string)$d['readFrom'] : MEMBERSHIP_WAIVER_MAILBOX,
+        'folder' => membership_waiver_folder_ok($d['folder'] ?? '') ? (string)$d['folder'] : MEMBERSHIP_WAIVER_FOLDER,
         'enabled' => !empty($d['enabled']),
         'everyDays' => ($every >= 1 && $every <= 30) ? $every : 1,
         'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '07:00',
@@ -2067,7 +2073,11 @@ function membership_waiver_update($fn) {
 }
 
 // Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
-function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '') {
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null) {
+    $readFrom = $readFrom === null ? null : (trim((string)$readFrom) ?: MEMBERSHIP_WAIVER_MAILBOX);
+    $folder = $folder === null ? null : (trim((string)$folder) ?: MEMBERSHIP_WAIVER_FOLDER);
+    if ($readFrom !== null && !filter_var($readFrom, FILTER_VALIDATE_EMAIL)) return 'Enter a valid email address to read from.';
+    if ($folder !== null && !membership_waiver_folder_ok($folder)) return 'Enter a folder name up to 100 characters, without quotes or backslashes.';
     $everyDays = (int)$everyDays; $time = trim((string)$time);
     $startDate = trim((string)$startDate); $endDate = trim((string)$endDate);
     if ($startDate !== '' && !membership_dashmail_date_ok($startDate)) return 'Choose a valid start date, or leave it blank.';
@@ -2079,7 +2089,9 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
     if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
     $list = membership_dashmail_recipient_list($recipients);
-    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate) {
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder) {
+        if ($readFrom !== null) $d['readFrom'] = strtolower($readFrom);
+        if ($folder !== null) $d['folder'] = $folder;
         $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
         $d['startDate'] = $startDate; $d['endDate'] = $endDate; $d['recipients'] = implode("\n", $list);
         return $d;
@@ -2131,7 +2143,7 @@ function membership_waiver_claim() {
         if ($trigger === false) return $d;
         $d['claimedAt'] = gmdate('c', $now);
         $d['claimedTrigger'] = $trigger;
-        $result = ['trigger' => $trigger];
+        $result = ['trigger' => $trigger, 'readFrom' => $set['readFrom'], 'folder' => $set['folder']];
         return $d;
     });
     return $result;
@@ -2181,7 +2193,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $emailList[] = ['members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
-    if ($filed !== null) $message .= ' Filed in the Insurance Waivers folder: ' . $filed . '.';
+    if ($filed !== null) $message .= ' Filed in the ' . $set['folder'] . ' folder: ' . $filed . '.';
     if ($noPdf) $message .= ' Of those, with no waiver PDF: ' . $noPdf . '.';
     if ($kept) $message .= ' Left in the Inbox: ' . $kept . '.';
     $message = trim($message);
@@ -2194,7 +2206,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     }
     $message = mb_substr(trim($message), 0, 500);
     membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
-    $counts = ['emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
+    $counts = ['account' => $set['readFrom'], 'emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
         $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;
@@ -2217,7 +2229,7 @@ function membership_waiver_public() {
     $list = membership_dashmail_recipient_list($s['recipients']);
     $ended = membership_dashmail_ended($s, time());
     return [
-        'settings' => ['enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
+        'settings' => ['readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
         'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_dashmail_next_due($s)) : null,
         'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],
@@ -2229,7 +2241,7 @@ function membership_waiver_public() {
 // ---- Job result emails (set in each job's own Admin card): for each job, email nothing, only failures, or every run, with why
 // it failed and how to correct it. Results are queued while a job is being recorded and sent after the request has
 // finished its work, so no email is ever sent while a data file is locked. State: data/job-notify.json.
-const MEMBERSHIP_JOBS = ['sync' => 'Data import', 'dashboard' => 'Dashboard email', 'membership' => 'Membership email', 'waivers' => 'Insurance waiver job', 'reeder' => 'Reeder Rewards email'];
+const MEMBERSHIP_JOBS = ['sync' => 'Data import', 'dashboard' => 'Dashboard email', 'membership' => 'Membership email', 'waivers' => 'Insurance waivers', 'reeder' => 'Reeder Rewards email'];
 
 function membership_job_notify_file() { return membership_data_dir() . '/job-notify.json'; }
 

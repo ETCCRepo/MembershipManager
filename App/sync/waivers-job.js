@@ -10,7 +10,7 @@ const cp = require("child_process");
 const DEFAULT_OUT = "Z:\\Backup\\ETCC\\Insurance Waivers";
 const TIMEOUT = 15 * 60000;
 // The messages waivers_download.py ends with that are safe to show on the website.
-const KNOWN = [/^Could not open the mailbox/, /^Gmail search failed/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to the Insurance Waivers folder/, /membership mailbox/, /^\d+ email\(s\) could not be processed/];
+const KNOWN = [/^Could not open the mailbox/, /^Gmail search failed/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to the filing folder/, /(membership|chosen) mailbox/, /^\d+ email\(s\) could not be processed/];
 
 // Counts from the download's manifest: forms on file, member profiles a waiver was added to (and verified) by the manual
 // upload step, and forms still waiting to be added. null when the manifest cannot be read.
@@ -37,7 +37,7 @@ function emailOutcome(stdout) {
     try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [] }); }
     catch (err) { /* a cut-off line */ }
   }
-  return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the Insurance Waivers folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
+  return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
 }
 
 // result of spawnSync -> { ok, saved, message }
@@ -64,7 +64,7 @@ function parseWaiverRun(run) {
 function runWaiverDownload(opts = {}) {
   const env = opts.env || process.env;
   const out = env.MEMBERSHIP_WAIVERS_DIR || DEFAULT_OUT;
-  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"],
+  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"].concat(opts.account ? ["--account", String(opts.account)] : [], opts.folder ? ["--folder", String(opts.folder)] : []),
     { encoding: "utf8", timeout: TIMEOUT, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, env, { PYTHONIOENCODING: "utf-8" }) });
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }

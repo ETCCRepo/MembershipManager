@@ -148,7 +148,7 @@ async function waiverJob(claim) {
   try {
     log("Insurance waiver download (" + claim.trigger + ") starting.");
     const { runWaiverDownload } = require("./waivers-job");
-    const r = runWaiverDownload();
+    const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder });
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
     const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
