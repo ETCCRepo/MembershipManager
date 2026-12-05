@@ -150,7 +150,7 @@ async function waiverJob(claim) {
     const { runWaiverDownload } = require("./waivers-job");
     const r = runWaiverDownload();
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
-    const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message });
+    const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
     log("Insurance waiver job: " + res.json.message);
   } catch (err) {

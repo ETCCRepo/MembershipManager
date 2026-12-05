@@ -583,6 +583,27 @@ test("a failed run keeps the count of what was saved and never passes on names",
   eq(/Python was not found/.test(W.parseWaiverRun({ error: { code: "ENOENT" } }).message), true);
   eq(/app password file/.test(W.parseWaiverRun({ status: 1, stderr: "Missing C:\\x\\gmail-app-password.local\n" }).message), true);
 });
+test("the waiver job counts forms on file, profiles added and forms waiting, even when all are zero", function () {
+  eq(W.manifestCounts({ files: {} }), { forms: 0, profiles: 0, waiting: 0 });
+  eq(W.manifestCounts({ files: { a: { upload: [{ verified: true }, { verified: true }] }, b: { upload: [{ verified: false }] }, c: { upload: null } } }), { forms: 3, profiles: 2, waiting: 2 });
+  eq(W.manifestCounts(null), null);
+  eq(W.emailsFound("0 email(s) in the Inbox with Waiver/Waivers in the subject.\n"), 0);
+  eq(W.emailsFound("nothing"), null);
+});
+test("a failed job run says how to correct it; a good run says nothing", function () {
+  var L = require("../src/logic.js");
+  eq(L.jobFix(true, "anything"), "");
+  assert.ok(/clubexpress-login/.test(L.jobFix(false, "Data import failed: ClubExpress is signed out")));
+  assert.ok(/^Create a new Google app password/.test(L.jobFix(false, "Gmail refused the sign-in. Check the app password file.")));
+  assert.ok(/^On the club computer, save/.test(L.jobFix(false, "The Gmail app password file (gmail-app-password.local) is missing on the club computer.")));
+  assert.ok(/on, signed in/.test(L.jobFix(false, "The club computer started this run but never reported a result.")));
+  assert.ok(L.jobFix(false, "something odd").length > 0);
+});
+test("every fix in the shared table is a pattern PHP can use too, ending in a catch-all", function () {
+  var f = require("../deploy/job-fixes.json");
+  f.forEach(function (x) { new RegExp(x[0], "i"); assert.ok(x[0].indexOf("~") === -1 && x[1].length > 10, x[0]); });
+  eq(f[f.length - 1][0], ".");
+});
 test("the PC setup file carries the waiver scripts", function () {
   var build = fs.readFileSync(path.join(__dirname, "..", "build.js"), "utf8");
   ["sync/waivers-job.js", "sync/waivers_download.py", "sync/waivers-onedrive.js"].forEach(function (f) { assert.ok(build.indexOf('"' + f + '"') !== -1, f); });

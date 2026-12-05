@@ -17,6 +17,7 @@ var logoDataUri = "data:image/png;base64," + fs.readFileSync(path.join(HERE, "as
 
 var css = read("src/styles.css");
 var scripts = [
+  "var MEMBERSHIP_JOB_FIXES = " + JSON.stringify(JSON.parse(read("deploy/job-fixes.json"))) + ";",
   read("src/logic.js"),
   read("src/csvimport.js"),
   read("src/reports.js"),

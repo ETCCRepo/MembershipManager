@@ -1079,6 +1079,11 @@ function membership_sync_claim() {
         $cur = membership_read_json($file, []);
         $now = time();
         if (!empty($cur['claimedAt']) && $now - (int)strtotime($cur['claimedAt']) < 1800) return false;
+        if (!empty($cur['claimedAt'])) { // the last claimed import never reported: log it and release the claim
+            membership_sync_log_add(['at' => gmdate('c'), 'ok' => false, 'trigger' => (string)($cur['claimedTrigger'] ?? 'scheduled'), 'message' => 'The club computer started this import but never reported a result.', 'rows' => null, 'added' => null, 'updated' => null]);
+            unset($cur['claimedAt'], $cur['claimedTrigger']);
+            membership_write_json($file, $cur);
+        }
         $trigger = false;
         if (!empty($cur['requestedAt'])) $trigger = 'manual';
         elseif (membership_sync_schedule_due($cur, $now)) $trigger = 'scheduled';
@@ -1114,6 +1119,7 @@ function membership_sync_log_file() {
 }
 
 function membership_sync_log_add($entry) {
+    membership_job_result_queue('sync', !empty($entry['ok']), (string)($entry['trigger'] ?? ''), (string)($entry['message'] ?? ''));
     $file = membership_sync_log_file();
     return membership_with_lock($file, function () use ($file, $entry) {
         $log = membership_read_json($file, []);
@@ -1574,6 +1580,8 @@ function membership_email_log_delete($id) {
 function membership_reeder_history_file() { return membership_data_dir() . '/reeder-run-history.json'; }
 
 function membership_reeder_history_add($source, $status, $sent, $note, $emailId = '') {
+    // Daily "not due" checks are not results; only an attempt is reported.
+    if (in_array($status, ['sent', 'nothing', 'failed'], true)) membership_job_result_queue('reeder', $status !== 'failed', (string)$source, (string)$note);
     try {
         $file = membership_reeder_history_file();
         $entry = ['at' => gmdate('c'), 'source' => $source, 'status' => $status, 'sent' => (int)$sent, 'note' => (string)$note, 'emailId' => (string)$emailId];
@@ -1698,6 +1706,7 @@ function membership_nli_save($rows, $sourceFile) {
 
 // Records that the last export failed, keeping the previous list.
 function membership_nli_fail($error) {
+    membership_job_result_queue('sync', false, 'with the data import', (string)$error);
     $file = membership_nli_file();
     membership_with_lock($file, function () use ($file, $error) {
         $d = membership_nli_read();
@@ -1904,6 +1913,7 @@ function membership_dashmail_claim($kind = 'dashboard') {
         $now = time();
         $d['lastPollAt'] = gmdate('c', $now);
         if (!empty($set['claimedAt']) && $now - (int)strtotime($set['claimedAt']) < 1800) return $d;
+        if (!empty($set['claimedAt'])) { membership_lost_run($d, $kind === 'membership' ? 'membership' : 'dashboard'); $set['lastRun'] = $d['lastRun']; }
         $trigger = false;
         if (!empty($set['requestedAt'])) $trigger = $set['requestedTest'] ? 'test' : 'manual';
         elseif (membership_dashmail_due($set, $now)) $trigger = 'scheduled';
@@ -1934,16 +1944,18 @@ function membership_dashmail_render_ok($token) {
 // Records how the claimed run ended and clears the claim, the request and the render token. A real send (not a test) that
 // worked starts the next period.
 function membership_dashmail_finish($ok, $message, $count = 0, $kind = 'dashboard') {
+    $GLOBALS['job_mail_kind'] = $kind === 'membership' ? 'membership' : 'dashboard';
     return membership_dashmail_update(function ($d) use ($ok, $message, $count) {
         $trigger = (string)($d['claimedTrigger'] ?? 'direct');
         $entry = ['at' => gmdate('c'), 'ok' => (bool)$ok, 'trigger' => $trigger, 'sent' => (int)$count, 'message' => mb_substr((string)$message, 0, 300)];
+        membership_job_result_queue($GLOBALS['job_mail_kind'] ?? 'dashboard', (bool)$ok, $trigger, $entry['message']);
         if ($ok && $trigger === 'scheduled' && !empty($d['claimedMeeting'])) $d['sentForMeeting'] = $d['claimedMeeting'];
         unset($d['claimedMeeting'], $d['claimedAt'], $d['claimedTrigger'], $d['tokenHash'], $d['tokenExpires'], $d['requestedAt'], $d['requestedTest']);
         if ($ok && $trigger !== 'test') $d['lastSentAt'] = $entry['at'];
         $d['lastRun'] = $entry;
         $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
         array_unshift($hist, $entry);
-        $d['history'] = array_slice($hist, 0, 30);
+        $d['history'] = array_slice($hist, 0, 200);
         return $d;
     }, $kind);
 }
@@ -2008,7 +2020,7 @@ function membership_dashmail_public($kind = 'dashboard') {
         'nextDueAt' => ($s['enabled'] && $list && !membership_dashmail_ended($s, time()) && ($due = membership_dashmail_next_due($s)) !== null) ? gmdate('c', $due) : null,
         'nextMeeting' => $s['kind'] === 'membership' ? (membership_dashmail_meeting_next($s, time())['meeting'] ?? null) : null,
         'requestedAt' => $s['requestedAt'], 'requestedTest' => $s['requestedTest'], 'claimedAt' => $s['claimedAt'], 'claimedTrigger' => $s['claimedTrigger'],
-        'lastPollAt' => $s['lastPollAt'], 'lastRun' => $s['lastRun'], 'history' => array_slice($s['history'], 0, 10),
+        'lastPollAt' => $s['lastPollAt'], 'lastRun' => $s['lastRun'], 'history' => array_slice($s['history'], 0, 100),
         'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
     ];
 }
@@ -2083,6 +2095,19 @@ function membership_waiver_due($set, $now) {
     return $now >= membership_dashmail_next_due($set, $now);
 }
 
+// A claimed job whose result never arrived: records it as a failed run and releases the claim (a pending "run now"
+// request stays, so it is tried again).
+function membership_lost_run(&$d, $job) {
+    $entry = ['at' => gmdate('c'), 'ok' => false, 'trigger' => (string)($d['claimedTrigger'] ?? 'scheduled'), 'saved' => 0, 'sent' => 0,
+        'message' => 'The club computer started this run but never reported a result.'];
+    $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
+    array_unshift($hist, $entry);
+    $d['history'] = array_slice($hist, 0, 200);
+    $d['lastRun'] = $entry;
+    membership_job_result_queue($job, false, $entry['trigger'], $entry['message']);
+    unset($d['claimedAt'], $d['claimedTrigger']);
+}
+
 // "Run now": records a request; the club computer's next poll claims it.
 function membership_waiver_request() {
     return membership_waiver_update(function ($d) {
@@ -2101,6 +2126,7 @@ function membership_waiver_claim() {
         $now = time();
         $d['lastPollAt'] = gmdate('c', $now);
         if (!empty($set['claimedAt']) && $now - (int)strtotime($set['claimedAt']) < 1800) return $d;
+        if (!empty($set['claimedAt'])) { membership_lost_run($d, 'waivers'); $set['lastRun'] = $d['lastRun']; }
         $trigger = !empty($set['requestedAt']) ? 'manual' : (membership_waiver_due($set, $now) ? 'scheduled' : false);
         if ($trigger === false) return $d;
         $d['claimedAt'] = gmdate('c', $now);
@@ -2122,13 +2148,22 @@ function membership_waiver_notify($count, $to) {
 
 // Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
 // failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
-function membership_waiver_finish($ok, $saved, $error = '') {
+function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     $set = membership_waiver_read();
     $saved = max(0, min(1000, (int)$saved));
     $ok = (bool)$ok;
     $list = membership_dashmail_recipient_list($set['recipients']);
     $pending = $list ? $set['unnotified'] + $saved : 0;
-    $message = $saved > 0 ? $saved . ' new waiver' . ($saved === 1 ? '' : 's') . ' saved.' : ($ok ? 'Nothing new.' : '');
+    // Counts from the club computer (null = it could not say). "Added" is the rise in verified member profiles since the
+    // last run that reported a total; the upload itself is done by a person (waivers-upload.js).
+    $num = function ($k) use ($stats) { return isset($stats[$k]) && is_numeric($stats[$k]) ? max(0, min(100000, (int)$stats[$k])) : null; };
+    $emails = $num('emails'); $forms = $num('forms'); $profiles = $num('profiles'); $waiting = $num('waiting');
+    $before = null;
+    foreach ($set['history'] as $h) { if (isset($h['profiles'])) { $before = (int)$h['profiles']; break; } }
+    $added = ($profiles !== null && $before !== null) ? max(0, $profiles - $before) : null;
+    $message = 'New waivers found: ' . $saved . '.' . ($forms !== null ? ' On file: ' . $forms . '.' : '')
+        . ($profiles !== null ? ' Added to member profiles: ' . ($added !== null ? $added . ' since the last run, ' : '') . $profiles . ' in total.' : '')
+        . ($waiting !== null ? ' Forms waiting to be added: ' . $waiting . '.' : '');
     if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
     $sent = 0;
     if ($pending > 0) {
@@ -2136,17 +2171,19 @@ function membership_waiver_finish($ok, $saved, $error = '') {
         if ($sent > 0) { $message .= ' Notice of ' . $pending . ' sent to ' . $sent . ' of ' . count($list) . '.'; $pending = 0; }
         else { $ok = false; $message .= ' The notice email could not be sent (check the Email log); it will be tried again.'; }
     }
-    $message = mb_substr(trim($message), 0, 300);
-    membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message) {
+    $message = mb_substr(trim($message), 0, 500);
+    membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
+    $counts = ['emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
+    membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
-        $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message];
+        $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;
         unset($d['claimedAt'], $d['claimedTrigger'], $d['requestedAt']);
         if ($ok) $d['lastSentAt'] = $entry['at'];
         $d['unnotified'] = $pending;
         $d['lastRun'] = $entry;
         $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
         array_unshift($hist, $entry);
-        $d['history'] = array_slice($hist, 0, 30);
+        $d['history'] = array_slice($hist, 0, 200);
         return $d;
     });
     return [$ok, $message];
@@ -2163,7 +2200,79 @@ function membership_waiver_public() {
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
         'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_dashmail_next_due($s)) : null,
         'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],
-        'history' => array_slice($s['history'], 0, 10),
+        'history' => array_slice($s['history'], 0, 100),
         'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
     ];
+}
+
+// ---- Job result emails (Admin -> Job result emails): for each job, email nothing, only failures, or every run, with why
+// it failed and how to correct it. Results are queued while a job is being recorded and sent after the request has
+// finished its work, so no email is ever sent while a data file is locked. State: data/job-notify.json.
+const MEMBERSHIP_JOBS = ['sync' => 'Data import', 'dashboard' => 'Dashboard email', 'membership' => 'Membership email', 'waivers' => 'Insurance waiver job', 'reeder' => 'Reeder Rewards email'];
+
+function membership_job_notify_file() { return membership_data_dir() . '/job-notify.json'; }
+
+function membership_job_notify_read() {
+    $d = membership_read_json(membership_job_notify_file(), []);
+    if (!is_array($d)) $d = [];
+    $jobs = [];
+    foreach (MEMBERSHIP_JOBS as $k => $_) { $v = $d['jobs'][$k] ?? 'off'; $jobs[$k] = in_array($v, ['off', 'fail', 'all'], true) ? $v : 'off'; }
+    return ['jobs' => $jobs, 'recipients' => (string)($d['recipients'] ?? '')];
+}
+
+// Returns '' or an error message. Blank recipients = the admin mailbox.
+function membership_job_notify_save($jobs, $recipients) {
+    $bad = [];
+    foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
+    if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
+    $clean = [];
+    foreach (MEMBERSHIP_JOBS as $k => $_) { $v = is_array($jobs) ? ($jobs[$k] ?? 'off') : 'off'; $clean[$k] = in_array($v, ['off', 'fail', 'all'], true) ? $v : 'off'; }
+    $list = implode("\n", membership_dashmail_recipient_list($recipients));
+    $file = membership_job_notify_file();
+    $ok = membership_with_lock($file, function () use ($file, $clean, $list) { return membership_write_json($file, ['jobs' => $clean, 'recipients' => $list]) ? true : false; });
+    return $ok ? '' : 'Could not save. Nothing was changed.';
+}
+
+// What to do about a failure: the same table the screen uses (job-fixes.json).
+function membership_job_fix($message) {
+    $fixes = json_decode((string)@file_get_contents(__DIR__ . '/job-fixes.json'), true);
+    foreach (is_array($fixes) ? $fixes : [] as $f) { if (@preg_match('~' . $f[0] . '~i', (string)$message) === 1) return $f[1]; }
+    return 'See the job history in Admin and the Email log.';
+}
+
+function membership_job_result_queue($job, $ok, $trigger, $message) {
+    if (!isset(MEMBERSHIP_JOBS[$job])) return;
+    if (empty($GLOBALS['job_mail_results'])) {
+        $GLOBALS['job_mail_results'] = [];
+        register_shutdown_function('membership_job_results_send');
+    }
+    $GLOBALS['job_mail_results'][] = ['job' => $job, 'ok' => (bool)$ok, 'trigger' => (string)$trigger, 'message' => (string)$message, 'at' => time()];
+}
+
+function membership_job_results_send() {
+    try {
+        $queue = $GLOBALS['job_mail_results'] ?? [];
+        $GLOBALS['job_mail_results'] = [];
+        if (!$queue) return;
+        $set = membership_job_notify_read();
+        $due = array_filter($queue, function ($r) use ($set) { $m = $set['jobs'][$r['job']]; return $m === 'all' || ($m === 'fail' && !$r['ok']); });
+        if (!$due) return;
+        require_once __DIR__ . '/mailer.php';
+        if (membership_smtp_config() === null) {
+            global $SMTP_HOST, $SMTP_PORT, $SMTP_USER, $SMTP_PASS, $SMTP_FROM;
+            @include __DIR__ . '/secrets.php';
+        }
+        $to = membership_dashmail_recipient_list($set['recipients']);
+        if (!$to) $to = [membership_mail_recipient()];
+        foreach ($due as $r) {
+            $name = MEMBERSHIP_JOBS[$r['job']];
+            $subject = $name . ': ' . ($r['ok'] ? 'succeeded' : 'FAILED');
+            $when = new DateTime('@' . $r['at']);
+            $when->setTimezone(new DateTimeZone('America/New_York'));
+            $text = "Job: " . $name . "\nWhen: " . $when->format('n/j/Y g:i A T') . "\nStarted by: " . ($r['trigger'] ?: 'unknown') .
+                "\nResult: " . ($r['ok'] ? 'Succeeded' : 'FAILED') . "\nDetails: " . ($r['message'] ?: '(none)') .
+                ($r['ok'] ? '' : "\nHow to correct: " . membership_job_fix($r['message'])) . "\n";
+            foreach ($to as $addr) membership_send_mail($addr, $subject, $text);
+        }
+    } catch (Throwable $e) { /* a notice must never break the job that caused it */ }
 }

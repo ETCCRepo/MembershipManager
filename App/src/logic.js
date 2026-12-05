@@ -148,7 +148,20 @@
     return { months: months, total: total, undated: undated };
   }
 
+  // What to do about a failed scheduled job, from the message it recorded. The table lives in deploy/job-fixes.json so the
+  // screen and the result emails (lib.php membership_job_fix) say the same thing; build.js puts it ahead of this file.
+  // First match wins; the last entry catches the rest.
+  var JOB_FIXES = (typeof MEMBERSHIP_JOB_FIXES !== "undefined" ? MEMBERSHIP_JOB_FIXES : require("../deploy/job-fixes.json"))
+    .map(function (f) { return [new RegExp(f[0], "i"), f[1]]; });
+  function jobFix(ok, message) {
+    if (ok) return "";
+    var text = String(message || "");
+    for (var i = 0; i < JOB_FIXES.length; i++) if (JOB_FIXES[i][0].test(text)) return JOB_FIXES[i][1];
+    return JOB_FIXES[JOB_FIXES.length - 1][1];
+  }
+
   var api = {
+    jobFix: jobFix,
     MEMBER_COLUMNS: MEMBER_COLUMNS,
     visibleColumns: visibleColumns,
     formatDate: formatDate,

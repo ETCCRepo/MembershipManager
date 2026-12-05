@@ -1506,6 +1506,7 @@
       if (j.dashmail) state.dev.dashmail = j.dashmail;
       if (j.membmail) state.dev.membmail = j.membmail;
       if (j.waivers) state.dev.waivers = j.waivers;
+      if (j.jobNotify) state.dev.jobNotify = j.jobNotify;
       if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null, statusChangedAt: r.statusChangedAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
@@ -1795,9 +1796,9 @@
     else {
       var how = { manual: "Sync now", scheduled: "Scheduled", browser: "Upload", direct: "Run on the computer" };
       syBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-        el("thead", {}, [el("tr", {}, ["When", "How", "Result", "Details"].map(function (h) { return el("th", { text: h }); }))]),
+        el("thead", {}, [el("tr", {}, ["When", "How", "Result", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
         el("tbody", {}, slog.map(function (e) {
-          return el("tr", {}, [fmtDateTime(e.at), how[e.trigger] || e.trigger || "", e.ok ? "OK" : "FAILED", e.message || ""].map(function (c) { return el("td", { text: String(c) }); }));
+          return el("tr", {}, [fmtDateTime(e.at), how[e.trigger] || e.trigger || "", e.ok ? "OK" : "FAILED", e.message || "", L.jobFix(e.ok, e.message)].map(function (c) { return el("td", { text: String(c) }); }));
         }))
       ]), "syncLog")]));
     }
@@ -2097,7 +2098,7 @@
     rwBox.appendChild(el("h4", { text: "Automatic send history" }));
     if (!runs.length) rwBox.appendChild(el("div", { class: "hint", text: "No automatic runs yet. Each time the cron job runs, a row is added here." }));
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-      el("thead", {}, [el("tr", {}, ["Ran at", "Run by", "Result", "Members reported", "Details", "Email"].map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", {}, [el("tr", {}, ["Ran at", "Run by", "Result", "Members reported", "Details", "How to correct", "Email"].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, runs.map(function (r) {
         var mailLink = "";
         if (r.emailId) {
@@ -2110,7 +2111,7 @@
             }).catch(function () { mailLink.disabled = false; window.alert("Could not reach the server."); });
           });
         }
-        return el("tr", {}, [fmtDateTime(r.at), r.source === "cron" ? "Cron job" : "Site visit", statusText[r.status] || r.status, r.sent ? String(r.sent) : "", r.note || ""]
+        return el("tr", {}, [fmtDateTime(r.at), r.source === "cron" ? "Cron job" : "Site visit", statusText[r.status] || r.status, r.sent ? String(r.sent) : "", r.note || "", L.jobFix(r.status !== "failed", r.note)]
           .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [mailLink])]));
       }))
     ]), "reeder-runs")]));
@@ -2263,9 +2264,9 @@
         dmBox.appendChild(el("h4", { text: "Recent runs" }));
         var dmKinds = { scheduled: "Automatic", manual: "Send now", test: "Test" };
         dmBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Details"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, dm.history.map(function (r) {
-            return el("tr", {}, [fmtDateTime(r.at), dmKinds[r.trigger] || r.trigger || "", r.ok ? "Sent" : "Failed", r.message || ""].map(function (c) { return el("td", { text: String(c) }); }));
+            return el("tr", {}, [fmtDateTime(r.at), dmKinds[r.trigger] || r.trigger || "", r.ok ? "Sent" : "Failed", r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: String(c) }); }));
           }))
         ]), k.key + "-history")]));
       }
@@ -2341,14 +2342,47 @@
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));
         box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "New waivers", "Details"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "New waivers found", "Forms on file", "Added to profiles", "Profiles total", "Waiting to add", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, wj.history.map(function (r) {
             var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
-            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, String(r.saved || 0), r.message || ""].map(function (c) { return el("td", { text: c }); }));
+            var n = function (v) { return v === null || v === undefined ? "—" : String(v); };
+            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), String(r.saved || 0), n(r.forms), n(r.added), n(r.profiles), n(r.waiting), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
           }))
         ]), "waivers-history")]));
       }
       adminSec.waivers = makeCollapsible(box, "dev:waivers");
+    })();
+
+    // Job result emails: for each job, nothing, only failures, or every run.
+    (function jobNotifyPanel() {
+      var jn = state.dev.jobNotify || { jobs: {}, recipients: "" };
+      var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Job result emails" }),
+        el("div", { class: "hint", text: "Email the result of each job run: what ran, whether it worked and, if not, why and how to correct it. The data import can run often, so \"Failures only\" is usually enough for it." })]);
+      var msg = el("div", { class: "hint", role: "status" });
+      if (state.dev.jobNotifyNote) { msg.className = "success"; msg.textContent = state.dev.jobNotifyNote; state.dev.jobNotifyNote = ""; }
+      var picks = {};
+      [["sync", "Data import (members and not-logged-in report)"], ["dashboard", "Dashboard email"], ["membership", "Membership email"], ["waivers", "Insurance waiver job"], ["reeder", "Reeder Rewards email"]].forEach(function (j) {
+        var sel = el("select", { "aria-label": j[1] + " result email" }, [el("option", { value: "off", text: "Off" }), el("option", { value: "fail", text: "Failures only" }), el("option", { value: "all", text: "Every run" })]);
+        sel.value = (jn.jobs || {})[j[0]] || "off";
+        picks[j[0]] = sel;
+        box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, [j[1] + " ", sel])]));
+      });
+      var to = el("textarea", { rows: "3", "aria-label": "Result email recipients", placeholder: "One email address per line (blank = admin mailbox)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" });
+      to.value = jn.recipients || "";
+      box.appendChild(el("label", { class: "ctl stack" }, ["Send results to", to]));
+      var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
+      save.addEventListener("click", function () {
+        var jobs = {}; Object.keys(picks).forEach(function (k) { jobs[k] = picks[k].value; });
+        save.disabled = true; msg.className = "hint"; msg.textContent = "Saving…";
+        devApi("jobnotify_save", { jobs: jobs, recipients: to.value }).then(function (j) {
+          save.disabled = false;
+          if (j && j.ok) { state.dev.jobNotifyNote = "Job result email settings saved."; applyDev(j, false); }
+          else { msg.className = "errors"; msg.textContent = (j && j.error) || "Could not save."; }
+        }).catch(function () { save.disabled = false; msg.className = "errors"; msg.textContent = "Could not reach the server. Nothing was changed."; });
+      });
+      box.appendChild(el("div", { class: "toolbar" }, [save]));
+      box.appendChild(msg);
+      adminSec.jobNotify = makeCollapsible(box, "dev:jobnotify");
     })();
 
     // Email log: every email the website sent (or failed to send), newest first. View opens the full message; Delete
@@ -2411,7 +2445,7 @@
     // The sections are shown grouped by job, not in the order they are built above.
     [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.newPc, adminSec.renewal]],
       ["Members and programs", [adminSec.access, adminSec.reeder]],
-      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.waivers, adminSec.emaillog, adminSec.mail]],
+      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.waivers, adminSec.jobNotify, adminSec.emaillog, adminSec.mail]],
       ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {
       view.appendChild(el("h3", { class: "dev-group", text: g[0] }));
       g[1].forEach(function (panel) { view.appendChild(panel); });

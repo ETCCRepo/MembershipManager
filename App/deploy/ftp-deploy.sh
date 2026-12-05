@@ -103,6 +103,7 @@ upload "mailer.php"
 upload "logout.php"
 upload "ETCClogoWhiteBackground.png" "$DIR/../assets/ETCClogoWhiteBackground.png"
 upload "reeder-logo.jpg"
+upload "job-fixes.json"
 upload ".htaccess"
 
 echo "--- Final listing ---"

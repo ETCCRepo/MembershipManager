@@ -82,7 +82,7 @@ if (($body['status'] ?? '') === 'waivers') {
     @include __DIR__ . '/secrets.php';
     require_once __DIR__ . '/mailer.php';
     if (empty(membership_waiver_read()['claimedTrigger'])) sync_out(409, ['ok' => false, 'message' => 'No waiver run was waiting for a result.']);
-    list(, $msg) = membership_waiver_finish(!empty($body['ok']), (int)($body['saved'] ?? 0), (string)($body['error'] ?? ''));
+    list(, $msg) = membership_waiver_finish(!empty($body['ok']), (int)($body['saved'] ?? 0), (string)($body['error'] ?? ''), $body);
     sync_out(200, ['ok' => true, 'message' => $msg]); // recorded, whether or not the run itself worked
 }
 

@@ -359,3 +359,9 @@ The footer shows `vYYYY.MM.DD.HH.MM`: the build date and 24-hour time (America/N
 **Export statuses (changed 2026-10-24).** The daily export now asks ClubExpress for status ids 1,2,3 = Active, Expired, Dropped (`MEMBERSHIP_STATUS_IDS` overrides).
 Lapsed people are in the roster so the Renewals bar chart can count them; the Dashboard, Monthly Meeting and snapshots still count Active only, and the Members tab opens
 filtered to Active. ClubExpress only lists lapsed members for roughly the last year, so the bar chart skips years with none on file (2024 and 2025 today).
+
+## Job run history
+
+Every scheduled job (data import, Dashboard and Membership emails, insurance waiver job, Reeder email) keeps a run history in Admin with a "How to correct" column for failures (`logic.js` `jobFix`). A claimed run that never reports back is recorded as failed. The waiver history also shows Waiver emails found, new waivers, forms on file, member profiles added since the last run and in total, and forms waiting (counts only; adding to profiles stays a manual step with `waivers-upload.js`). A computer that is off produces no row until it checks in again.
+
+**Job result emails** (Admin -> Job result emails, `data/job-notify.json`): per job Off / Failures only / Every run, to a recipient list (blank = admin mailbox). Results are queued and sent at the end of the request (`membership_job_result_queue`). The fix wording is shared by screen and email in `deploy/job-fixes.json` (uploaded by `ftp-deploy.sh`).
