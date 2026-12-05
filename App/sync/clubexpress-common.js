@@ -27,13 +27,13 @@ class LoginError extends Error {}
 
 // Opens the profile with the system's real Google Chrome (the browser the officer signed in with). Chrome allows
 // one process per profile folder, so a busy profile is retried rather than failing an unattended run.
-async function openContext({ headless = true, attempts = 4, waitMs = 15000 } = {}) {
+async function openContext({ headless = true, attempts = 4, waitMs = 15000, args = [] } = {}) {
   fs.mkdirSync(PROFILE_DIR, { recursive: true });
   let lastErr = null;
   for (let i = 1; i <= attempts; i++) {
     try {
       return await chromium.launchPersistentContext(PROFILE_DIR, {
-        channel: "chrome", headless, acceptDownloads: true, viewport: { width: 1440, height: 900 },
+        channel: "chrome", headless, args, acceptDownloads: true, viewport: { width: 1440, height: 900 },
       });
     } catch (err) {
       lastErr = err;

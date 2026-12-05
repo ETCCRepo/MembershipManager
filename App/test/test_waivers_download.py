@@ -1,0 +1,63 @@
+"""python -m unittest discover -s App/test -p "test_*.py"  (synthetic mail only)"""
+import os
+import sys
+import tempfile
+import unittest
+from email.message import EmailMessage
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sync"))
+import waivers_download as w
+
+
+def mail(subject, name="Jane Doe Waiver.pdf", data=b"%PDF-1.4 synthetic"):
+    m = EmailMessage()
+    m["Subject"], m["From"], m["Date"] = subject, "jane@example.test", "Tue, 01 Dec 2026 10:00:00 -0500"
+    m.set_content("hello")
+    m.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+    return m.as_bytes()
+
+
+class Waivers(unittest.TestCase):
+    def test_saves_once(self):
+        with tempfile.TemporaryDirectory() as out:
+            man = {"files": {}}
+            self.assertEqual(w.process_message(mail("Insurance Waivers"), out, man), ["2026-12-01 Jane Doe Waiver.pdf"])
+            self.assertEqual(w.process_message(mail("Fwd: waiver"), out, w.load_manifest(out)), [])
+
+    def test_same_name_different_content_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as out:
+            man = {"files": {}}
+            w.process_message(mail("Waiver"), out, man)
+            self.assertEqual(w.process_message(mail("Waiver", data=b"%PDF-1.4 other"), out, man),
+                             ["2026-12-01 Jane Doe Waiver (2).pdf"])
+
+    def test_skips_other_subjects_and_non_pdfs(self):
+        with tempfile.TemporaryDirectory() as out:
+            self.assertEqual(w.process_message(mail("Waived fees"), out, {"files": {}}), [])
+            self.assertEqual(w.process_message(mail("Waiver", data=b"MZ not a pdf"), out, {"files": {}}), [])
+
+    def test_dry_run_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as out:
+            w.process_message(mail("Waiver"), out, {"files": {}}, dry_run=True)
+            self.assertEqual(os.listdir(out), [])
+
+    def test_onedrive_links_only_from_club_senders(self):
+        def linked(sender):
+            m = EmailMessage()
+            m["Subject"], m["From"], m["Date"] = "Insurance Waivers", sender, "Sat, 05 Dec 2026 10:00:00 -0500"
+            m.set_content("folder https://1drv.ms/f/c/abc?e=1")
+            return m.as_bytes()
+        fetch = lambda url: [("Doe J Waiver.pdf", b"%PDF-1.4 linked")]
+        with tempfile.TemporaryDirectory() as out:
+            self.assertEqual(w.process_message(linked("x@example.test"), out, {"files": {}}, fetch_link=fetch), [])
+            self.assertEqual(w.process_message(linked("ETCC <etccwebsite.webmanager@gmail.com>"), out, {"files": {}},
+                                               fetch_link=fetch), ["2026-12-05 Doe J Waiver.pdf"])
+
+    def test_unsafe_names(self):
+        self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
+        self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")
+        self.assertEqual(w.safe_name("CON.pdf"), "_CON.pdf")
+
+
+if __name__ == "__main__":
+    unittest.main()
