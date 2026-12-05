@@ -313,6 +313,7 @@ test("a dry run on the synthetic export reads, checks and counts it, and sends n
   assert.ok(/Read 98 rows/.test(out), out);
   assert.ok(/96 people/.test(out) && /2 rejected rows/.test(out), out);
   assert.ok(/Dry run: nothing was sent/.test(out), out);
+  assert.ok(!/ClubExpress for the not-logged-in/.test(out), "a dry run of a file must not open ClubExpress");
 });
 test("it refuses a file that is not a membership roster, with a plain-English reason", function () {
   var cp = require("child_process"), os = require("os");

@@ -222,7 +222,8 @@ async function main() {
   const prep = prepare(csvPath);
   log("Read " + prep.dataRows + " rows (" + prep.encoding + "): " + prep.members.length + " people, " + prep.households + " households, " + prep.rejected.length + " rejected rows.");
 
-  if (flag("--dry-run")) { if (!flag("--no-nli")) await syncNotLoggedIn(); log("Dry run: nothing was sent."); return; }
+  // A dry run of a given file stays offline: the not-logged-in report is only read if its file is given too.
+  if (flag("--dry-run")) { if (!flag("--no-nli") && (!option("--file") || option("--nli-file"))) await syncNotLoggedIn(); log("Dry run: nothing was sent."); return; }
 
   const res = await post({ mode: "full", sourceFile: prep.sourceFile, members: prep.members, rejected: prep.rejected });
   if (res.status !== 200 || !res.json || !res.json.ok) {
@@ -235,20 +236,23 @@ async function main() {
 }
 
 (async () => {
+  // The lock is taken BEFORE asking the site what is due: asking claims the job, so a run that then found the lock busy
+  // would drop it. A dry run of a given file touches neither ClubExpress nor the site, so it takes no lock.
+  const locked = !(flag("--dry-run") && option("--file"));
+  if (locked && !takeLock()) { if (!flag("--if-due")) log("Another sync is already running; skipping."); process.exit(0); }
   let poll = null;
-  if (flag("--if-due")) {
-    poll = await pollSite();
-    if (!poll || (!poll.requested && !poll.dashboard && !poll.membership && !poll.waivers)) process.exit(0);
-  }
-  if (!takeLock()) { log("Another sync is already running; skipping."); process.exit(0); }
   let syncError = null;
   try {
+    if (flag("--if-due")) {
+      poll = await pollSite();
+      if (!poll || (!poll.requested && !poll.dashboard && !poll.membership && !poll.waivers)) return;
+    }
     // A sync first (so the Dashboard picture shows fresh data), then the Dashboard email; a failed sync never blocks the email.
     if (!poll || poll.requested) { try { await main(); } catch (e) { syncError = e; } }
     if (poll && poll.dashboard) await dashboardEmail(poll.dashboard, "dashboard");
     if (poll && poll.membership) await dashboardEmail(poll.membership, "membership");
     if (poll && poll.waivers) await waiverJob(poll.waivers);
-  } finally { dropLock(); }
+  } finally { if (locked) dropLock(); }
   if (syncError) throw syncError;
 })().then(() => process.exit(0)).catch(async (err) => {
   log("FAILED: " + err.message);
