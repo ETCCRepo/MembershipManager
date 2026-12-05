@@ -2190,7 +2190,12 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $mid = trim((string)($e['messageId'] ?? ''), " <>\t\r\n");
         $names = [];
         foreach (array_slice(is_array($e['members'] ?? null) ? $e['members'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 120); if ($n !== '') $names[] = $n; }
-        $emailList[] = ['members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
+        // The email's text for the "View email" window: control characters removed, anything card-like hidden again.
+        $text = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/', '', (string)($e['body'] ?? ''));
+        $text = mb_substr(preg_replace('/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/', '[number hidden]', (string)$text), 0, 4000);
+        $files = [];
+        foreach (array_slice(is_array($e['attachments'] ?? null) ? $e['attachments'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 150); if ($n !== '') $files[] = $n; }
+        $emailList[] = ['body' => $text, 'attachments' => $files, 'members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
     if ($filed !== null) $message .= ' Filed in the ' . $set['folder'] . ' folder: ' . $filed . '.';

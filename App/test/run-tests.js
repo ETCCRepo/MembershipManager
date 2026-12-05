@@ -594,7 +594,7 @@ test("the waiver job counts forms on file, profiles added and forms waiting, eve
 test("the waiver job reports each found email's date and what happened to it", function () {
   var o = W.emailOutcome("found: 2026-12-05T09:00:00-05:00\r\nfound: undated\r\n1 email(s) filed in the folder.\r\n0 filed email(s) had no waiver PDF.\r\n1 email(s) left in the Inbox.\r\n");
   eq(o, { emailDates: ["2026-12-05T09:00:00-05:00"], emailList: [], filed: 1, noPdf: 0, kept: 1 });
-  eq(W.emailOutcome('email: {"date":"d","from":"A <a@example.test>","subject":"Waiver","messageId":"<x@y>"}\nemail: {cut').emailList, [{ date: "d", from: "A <a@example.test>", subject: "Waiver", messageId: "<x@y>", members: [] }]);
+  eq(W.emailOutcome('email: {"date":"d","from":"A <a@example.test>","subject":"Waiver","messageId":"<x@y>"}\nemail: {cut').emailList, [{ date: "d", from: "A <a@example.test>", subject: "Waiver", messageId: "<x@y>", members: [], body: "", attachments: [] }]);
   eq(W.emailOutcome("crash"), { emailDates: [], emailList: [], filed: null, noPdf: null, kept: null });
 });
 test("a membership mailbox problem is reported as itself, with its own fix", function () {

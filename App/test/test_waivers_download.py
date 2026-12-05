@@ -130,6 +130,20 @@ class Waivers(unittest.TestCase):
         lines = [b'(\\X) "/" "Members/Forms"']
         self.assertEqual((w.find_folder(lines, "members/forms"), w.find_folder(lines, "Forms"), w.find_folder(lines, "Other")), ('"Members/Forms"', '"Members/Forms"', None))
 
+    def test_view_email_text_hides_card_numbers_and_lists_attachments_by_name(self):
+        m = EmailMessage()
+        m["Subject"] = "Waiver"
+        m.set_content("Hello\nCard 4111 1111 1111 1111 thanks, phone 865-555-0100")
+        m.add_attachment(b"%PDF-1.4 x", maintype="application", subtype="pdf", filename="Form.pdf")
+        text = w.email_text(m)
+        self.assertIn("[number hidden]", text)
+        self.assertNotIn("4111", text)
+        self.assertIn("865-555-0100", text)
+        self.assertEqual(w.attachment_names(m), ["Form.pdf"])
+        h = EmailMessage()
+        h.set_content("<p>Hi<br>there</p><style>x{}</style>", subtype="html")
+        self.assertEqual(w.email_text(h).split(), ["Hi", "there"])
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")

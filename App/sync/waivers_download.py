@@ -43,6 +43,30 @@ OWN_MAIL_RE = re.compile(r"^(Insurance (waiver job|waivers): (succeeded|FAILED)|
 CLUB_SENDER_RE = re.compile(r"etccwebsite\.[a-z]+@gmail\.com", re.IGNORECASE)
 LINK_RE = re.compile(r"""https://1drv\.ms/[^\s"'<>]+""")
 MAX_PDF = 25 * 1024 * 1024
+MAX_BODY = 4000  # characters of an email's text shown in Admin
+CARDLIKE_RE = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")  # 13-19 digits: possibly a payment card
+
+
+def email_text(msg):
+    """The readable text of one email for the website's "View email" window: plain text (or the HTML with its tags
+    removed), long digit runs hidden, cut to MAX_BODY. Attachments are listed by name only; their contents never leave
+    this computer."""
+    try:
+        part = msg.get_body(preferencelist=("plain", "html"))
+        text = part.get_content() if part is not None else ""
+        if part is not None and part.get_content_type() == "text/html":
+            text = re.sub(r"(?is)<(script|style).*?</\1>", " ", text)
+            text = re.sub(r"(?i)<br\s*/?>|</(p|div|tr|li)>", "\n", text)
+            text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    except (LookupError, ValueError, KeyError):
+        text = ""
+    text = re.sub(r"[ \t\r]+", " ", text)
+    text = re.sub(r"\n *(\n *)+", "\n\n", text).strip()
+    return CARDLIKE_RE.sub("[number hidden]", text)[:MAX_BODY]
+
+
+def attachment_names(msg):
+    return [p.get_filename()[:150] for p in msg.walk() if not p.is_multipart() and p.get_filename()][:20]
 
 
 def safe_name(name, fallback="waiver.pdf"):
@@ -154,6 +178,7 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
                     messageId=str(msg.get("Message-ID", "")).strip())
     if info is not None:
         info["digests"] = [hashlib.sha256(data).hexdigest() for _, data in found]
+        info.update(body=email_text(msg), attachments=attachment_names(msg))
     saved = []
     for original, data in found:
         digest = hashlib.sha256(data).hexdigest()
@@ -286,7 +311,8 @@ def process_all(imap, uids, out, manifest, dry_run, folder, fetch_link=onedrive_
             print("found: " + (date or "undated"))
             print("email: " + json.dumps({"date": date, "from": meta.get("sender", "")[:200], "subject": meta.get("subject", "")[:200],
                                           "messageId": meta.get("messageId", "")[:250],
-                                          "members": [x[:120] for x in meta.get("members", [])[:20]]}))
+                                          "members": [x[:120] for x in meta.get("members", [])[:20]],
+                                          "body": meta.get("body", ""), "attachments": meta.get("attachments", [])}))
             outcome[what] = outcome.get(what, 0) + 1
             if what == "filed" and not meta.get("pdfs"):
                 no_pdf += 1

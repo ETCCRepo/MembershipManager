@@ -1621,6 +1621,23 @@
     return el("td", {}, [btn]);
   }
 
+  // "View email" in the waiver history: the very email, shown here, whatever Gmail account the browser is signed in to.
+  function showFoundEmail(m, when) {
+    function close() { var o = document.getElementById("foundEmailModal"); if (o) o.remove(); }
+    close();
+    var closeBtn = el("button", { class: "btn", type: "button" }, ["Close"]);
+    closeBtn.addEventListener("click", close);
+    function line(label, value) { return el("div", {}, [el("b", { text: label + ": " }), value || "—"]); }
+    var body = el("pre", { style: "white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:14px;background:#f6f7f9;border:1px solid #e3e6ea;border-radius:7px;padding:12px;margin:10px 0 0" });
+    body.textContent = m.body || "(This email has no text.)";
+    var card = el("div", { class: "modal-body", style: "background:#fff;border-radius:10px;padding:18px;max-width:760px;width:92%;max-height:86vh;overflow:auto;line-height:1.6" }, [
+      el("div", { class: "toolbar" }, [el("h3", { text: "Email", style: "margin:0" }), el("span", { class: "spacer" }), closeBtn]),
+      line("Date", when), line("From", m.from), line("Subject", m.subject), line("Attachments", (m.attachments || []).join(", ") || "none"), body]);
+    var overlay = el("div", { id: "foundEmailModal", style: "position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:1000" }, [card]);
+    overlay.addEventListener("click", function (e) { if (e.target === overlay) close(); });
+    document.body.appendChild(overlay);
+  }
+
   function buildDeveloperView() {
     var view = el("div", { class: "view dev-view" });
     var d = state.dev;
@@ -2413,8 +2430,15 @@
             mails.forEach(function (m) {
               var block = el("div", { style: "margin-top:6px" }, [el("div", { style: "font-weight:600", text: m.subject || "(no subject)" }),
                 el("div", { text: m.from || "" }), el("div", { text: m.date ? localTime(m.date) : "" })]);
-              // Opens the copy in the membership mailbox (the person must be signed in to that account).
-              if (m.messageId) block.appendChild(el("a", { href: "https://mail.google.com/mail/u/?authuser=" + encodeURIComponent(r.account || "etccwebsite.membership@gmail.com") + "#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer" }, ["Open email"]));
+              // Rows recorded since the email's text started being kept open it right here.
+              if (typeof m.body === "string") {
+                var view = el("button", { class: "btn", type: "button", style: "margin-top:4px" }, ["View email"]);
+                view.addEventListener("click", function () { showFoundEmail(m, m.date ? localTime(m.date) : ""); });
+                block.appendChild(view);
+              }
+              // The Gmail copy: only works in a browser already signed in to that mailbox.
+              var acct = r.account || "etccwebsite.membership@gmail.com";
+              if (m.messageId) block.appendChild(el("div", {}, [el("a", { href: "https://mail.google.com/mail/u/" + encodeURIComponent(acct) + "/#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer", title: "Sign in to " + acct + " first" }, ["Gmail (sign in to " + acct + ")"])]));
               mailCell.appendChild(block);
             });
             if (!mails.length && (r.emailDates || []).length) mailCell.appendChild(el("div", { text: r.emailDates.map(localTime).join("; ") }));
