@@ -373,3 +373,5 @@ Since 2026-12-05 every email found is processed independently (one failure does 
 Every job history row has a **Delete** button (`job_history_delete` -> `membership_job_history_delete`); it removes only the row.
 
 The waiver history's **Members with waivers** column lists, per found email, the members its forms were added to and verified (from `waivers-manifest.json`); a form not yet added shows as "waiting: <file>".
+
+Since 2026-12-05 the Dashboard email, Membership email and Insurance waiver job cards are in an Admin section called **Jobs**; **Email** holds the Email log and Recovery email.

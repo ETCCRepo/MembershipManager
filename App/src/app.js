@@ -2481,7 +2481,8 @@
     // The sections are shown grouped by job, not in the order they are built above.
     [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.newPc, adminSec.renewal]],
       ["Members and programs", [adminSec.access, adminSec.reeder]],
-      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.waivers, adminSec.emaillog, adminSec.mail]],
+      ["Jobs", [adminSec.dashmail, adminSec.membmail, adminSec.waivers]],
+      ["Email", [adminSec.emaillog, adminSec.mail]],
       ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {
       view.appendChild(el("h3", { class: "dev-group", text: g[0] }));
       g[1].forEach(function (panel) { view.appendChild(panel); });
