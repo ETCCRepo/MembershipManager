@@ -34,6 +34,7 @@ function dev_status() {
     $out['emailLog'] = membership_email_log_list();
     $out['dashmail'] = membership_dashmail_public();
     $out['membmail'] = membership_dashmail_public('membership');
+    $out['waivers'] = membership_waiver_public();
     $out['reeder'] = ['members' => membership_reeder_list(), 'runHistory' => membership_reeder_history_list(), 'cronCommand' => '/usr/bin/php ' . __DIR__ . '/reeder-cron.php', 'queuedRemovals' => array_map(function ($r) { return $r['name'] ?: ('Member #' . $r['memberNumber']); }, membership_reeder_removed_rows()), 'settings' => membership_reeder_settings(), 'fields' => MEMBERSHIP_REEDER_FIELDS];
     $members = membership_read_json(membership_members_file(), []);
     $snapDir = membership_data_dir('snapshots');
@@ -214,6 +215,19 @@ if ($action === 'dashmail_send') {
     if (!$test && !membership_dashmail_recipient_list(membership_dashmail_read($kind)['recipients'])) dev_out(422, ['ok' => false, 'error' => 'Save at least one recipient first.']);
     if (!membership_dashmail_request($test, $kind)) dev_out(500, ['ok' => false, 'error' => 'Could not record the request.']);
     dev_out(200, array_merge(dev_status(), ['message' => ($test ? 'Test requested' : 'Send requested') . '. The club computer checks about every 5 minutes; press Check status to see the result.']));
+}
+
+if ($action === 'waiver_save') {
+    $err = membership_waiver_save(!empty($body['enabled']), $body['everyDays'] ?? 1, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['startDate'] ?? '', $body['endDate'] ?? '');
+    if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Waiver job settings saved.']));
+}
+
+if ($action === 'waiver_run') {
+    // Asks the club computer (next time it checks in) to download new waivers now. Does not depend on the on/off switch.
+    if (empty(membership_sync_public()['tokenSet'])) dev_out(409, ['ok' => false, 'error' => 'There is no sync token, so the club computer cannot be asked to work. Create a sync token first (Data Import).']);
+    if (!membership_waiver_request()) dev_out(500, ['ok' => false, 'error' => 'Could not record the request.']);
+    dev_out(200, array_merge(dev_status(), ['message' => 'Run requested. The club computer checks about every 5 minutes; press Check status to see the result.']));
 }
 
 if ($action === 'email_log_get') {

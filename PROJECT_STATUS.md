@@ -23,6 +23,12 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 
 ## Session log
 
+### 2026-12-05 — Scheduled insurance waiver job (branch `feature/waiver-download-job`; NOT pushed, NOT deployed)
+- Admin -> Email -> **Insurance waiver job**, same pattern as the two scheduled emails: `waiverPanel` in `App/src/app.js`, `membership_waiver_*` in `lib.php` (`data/waiver-job.json`), `members-sync.php` poll key `waivers` and status `waivers`, `developer.php` actions `waiver_save` / `waiver_run`, `sync/waivers-job.js` on the PC. Details: `App/deploy/README.md`.
+- Download only; optional count-only notice email. Redaction and ClubExpress upload stay manual.
+- Its history times are shown in the browser's local time (12-hour); the older email panels still show Eastern.
+- **Open:** push and deploy need the owner's OK. The club PC's task runs the scripts from the main checkout, so that checkout must be on a commit containing this before the job can run. Not yet run against real Gmail or viewed in a browser. `ftp-deploy.sh` needs no change (no new server files).
+
 ### 2026-12-03 — Scheduled Dashboard and Membership emails, Run on another PC (checkpoint v2026.12.03.13.17, pushed `c5d5d7e`)
 - **State at wrap-up:** live build = **v2026.12.03.13.17** (= `App/version.json`) = commit `c5d5d7e`, pushed; no undeployed code (this entry is documentation only). 81 Node tests pass. Changed PHP passed `php -l` (PHP is at `C:\tools\php85\php.exe`); `npm test` does not execute it. Claude did not view the live logged-in Admin panels.
 - **Dashboard email** (the renewal status email) and **Membership email** (a copy whose picture is the Monthly Meeting tab as it opens, i.e. last month, sections collapsed). Admin -> Email group, one function `mailPanel(k)` in `App/src/app.js`: enable/disable, recipients, subject, message, **Signature** (below the picture with the club logo, linkified; default `MEMBERSHIP_DASHMAIL_SIGNATURE` in lib.php; blank = none), Save settings, Send test to me (admin mailbox only), Send now to everyone, Check status, recent runs. Dashboard email: every N days with optional start/end dates; `{{percent}}` = share renewed, read from the photographed page (nothing is sent if it is needed and unreadable). Membership email: **N days (0-27) before the next meeting** (first Tuesday of the month) at a set time; no start/end dates (owner's request); one per meeting; a missed send still goes until the meeting day; saving/enabling never sends for a time already past.

@@ -2012,3 +2012,158 @@ function membership_dashmail_public($kind = 'dashboard') {
         'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
     ];
 }
+
+// ---- Insurance waiver job: on a schedule, the club computer downloads new waiver PDFs from the webmaster Gmail Inbox
+// (sync/waivers_download.py) and reports how many it saved; the site records the run and can email a short notice with
+// the count only. Redacting and uploading to ClubExpress stay manual. It is asked for through the same poll as the emails
+// above and shares their schedule rules (every N days at a time, optional start and end). State: data/waiver-job.json.
+function membership_waiver_file() { return membership_data_dir() . '/waiver-job.json'; }
+
+function membership_waiver_read() {
+    $d = membership_read_json(membership_waiver_file(), []);
+    if (!is_array($d)) $d = [];
+    $every = (int)($d['everyDays'] ?? 1);
+    $time = (string)($d['time'] ?? '07:00');
+    return [
+        'kind' => 'waivers',
+        'enabled' => !empty($d['enabled']),
+        'everyDays' => ($every >= 1 && $every <= 30) ? $every : 1,
+        'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '07:00',
+        'startDate' => membership_dashmail_date_ok($d['startDate'] ?? '') ? (string)$d['startDate'] : '',
+        'endDate' => membership_dashmail_date_ok($d['endDate'] ?? '') ? (string)$d['endDate'] : '',
+        'recipients' => (string)($d['recipients'] ?? ''),
+        'unnotified' => max(0, (int)($d['unnotified'] ?? 0)), // saved waivers whose notice has not gone out yet
+        'lastSentAt' => $d['lastSentAt'] ?? null, // the last successful run (the name the shared schedule code reads)
+        'requestedAt' => $d['requestedAt'] ?? null,
+        'claimedAt' => $d['claimedAt'] ?? null,
+        'claimedTrigger' => $d['claimedTrigger'] ?? null,
+        'lastPollAt' => $d['lastPollAt'] ?? null,
+        'lastRun' => is_array($d['lastRun'] ?? null) ? $d['lastRun'] : null,
+        'history' => is_array($d['history'] ?? null) ? $d['history'] : [],
+    ];
+}
+
+function membership_waiver_update($fn) {
+    $file = membership_waiver_file();
+    return membership_with_lock($file, function () use ($file, $fn) {
+        $d = membership_read_json($file, []);
+        if (!is_array($d)) $d = [];
+        $out = $fn($d);
+        if ($out === false) return false;
+        return membership_write_json($file, $out) ? true : false;
+    });
+}
+
+// Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '') {
+    $everyDays = (int)$everyDays; $time = trim((string)$time);
+    $startDate = trim((string)$startDate); $endDate = trim((string)$endDate);
+    if ($startDate !== '' && !membership_dashmail_date_ok($startDate)) return 'Choose a valid start date, or leave it blank.';
+    if ($endDate !== '' && !membership_dashmail_date_ok($endDate)) return 'Choose a valid end date, or leave it blank to keep running.';
+    if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) return 'The end date must be on or after the start date.';
+    if ($everyDays < 1 || $everyDays > 30) return 'Choose how often to run: every 1 to 30 days.';
+    if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) return 'Choose a valid time of day.';
+    $bad = [];
+    foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
+    if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
+    $list = membership_dashmail_recipient_list($recipients);
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate) {
+        $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
+        $d['startDate'] = $startDate; $d['endDate'] = $endDate; $d['recipients'] = implode("\n", $list);
+        return $d;
+    });
+    return $ok ? '' : 'Could not save. Nothing was changed.';
+}
+
+function membership_waiver_due($set, $now) {
+    if (!$set['enabled'] || membership_dashmail_ended($set, $now)) return false;
+    $lr = $set['lastRun'];
+    // A failed attempt is retried at most once an hour.
+    if ($lr && empty($lr['ok']) && !empty($lr['at']) && $now - (int)strtotime($lr['at']) < 3600) return false;
+    return $now >= membership_dashmail_next_due($set, $now);
+}
+
+// "Run now": records a request; the club computer's next poll claims it.
+function membership_waiver_request() {
+    return membership_waiver_update(function ($d) {
+        unset($d['claimedAt'], $d['claimedTrigger']);
+        $d['requestedAt'] = gmdate('c');
+        return $d;
+    });
+}
+
+// Asked by every poll. When a run is requested or due, returns ['trigger' => 'manual'|'scheduled'] once; a claim older
+// than 30 minutes counts as lost.
+function membership_waiver_claim() {
+    $result = false;
+    membership_waiver_update(function ($d) use (&$result) {
+        $set = membership_waiver_read();
+        $now = time();
+        $d['lastPollAt'] = gmdate('c', $now);
+        if (!empty($set['claimedAt']) && $now - (int)strtotime($set['claimedAt']) < 1800) return $d;
+        $trigger = !empty($set['requestedAt']) ? 'manual' : (membership_waiver_due($set, $now) ? 'scheduled' : false);
+        if ($trigger === false) return $d;
+        $d['claimedAt'] = gmdate('c', $now);
+        $d['claimedTrigger'] = $trigger;
+        $result = ['trigger' => $trigger];
+        return $d;
+    });
+    return $result;
+}
+
+// The notice: the count only, never names or attachments. Returns the number of recipients it reached.
+function membership_waiver_notify($count, $to) {
+    $subject = $count . ' new insurance waiver' . ($count === 1 ? ' is' : 's are') . ' waiting for review';
+    $text = $subject . ".\n\nThe PDFs are saved in the insurance waiver folder on the club computer. Nothing has been redacted or uploaded to ClubExpress: each form has to be matched to its signer(s) first.\n\nMembership Manager: " . membership_reset_base_url('') . "\n";
+    $sent = 0;
+    foreach ($to as $addr) { if (membership_send_mail($addr, $subject, $text) === true) $sent++; }
+    return $sent;
+}
+
+// Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
+// failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
+function membership_waiver_finish($ok, $saved, $error = '') {
+    $set = membership_waiver_read();
+    $saved = max(0, min(1000, (int)$saved));
+    $ok = (bool)$ok;
+    $list = membership_dashmail_recipient_list($set['recipients']);
+    $pending = $list ? $set['unnotified'] + $saved : 0;
+    $message = $saved > 0 ? $saved . ' new waiver' . ($saved === 1 ? '' : 's') . ' saved.' : ($ok ? 'Nothing new.' : '');
+    if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
+    $sent = 0;
+    if ($pending > 0) {
+        $sent = membership_waiver_notify($pending, $list);
+        if ($sent > 0) { $message .= ' Notice of ' . $pending . ' sent to ' . $sent . ' of ' . count($list) . '.'; $pending = 0; }
+        else { $ok = false; $message .= ' The notice email could not be sent (check the Email log); it will be tried again.'; }
+    }
+    $message = mb_substr(trim($message), 0, 300);
+    membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message) {
+        $trigger = (string)($d['claimedTrigger'] ?? 'manual');
+        $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message];
+        unset($d['claimedAt'], $d['claimedTrigger'], $d['requestedAt']);
+        if ($ok) $d['lastSentAt'] = $entry['at'];
+        $d['unnotified'] = $pending;
+        $d['lastRun'] = $entry;
+        $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
+        array_unshift($hist, $entry);
+        $d['history'] = array_slice($hist, 0, 30);
+        return $d;
+    });
+    return [$ok, $message];
+}
+
+// What the Admin screen shows.
+function membership_waiver_public() {
+    $s = membership_waiver_read();
+    $a = membership_auth_read();
+    $list = membership_dashmail_recipient_list($s['recipients']);
+    $ended = membership_dashmail_ended($s, time());
+    return [
+        'settings' => ['enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
+        'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
+        'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_dashmail_next_due($s)) : null,
+        'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],
+        'history' => array_slice($s['history'], 0, 10),
+        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
+    ];
+}

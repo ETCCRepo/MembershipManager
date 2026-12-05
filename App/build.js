@@ -75,7 +75,8 @@ console.log("Wrote " + out + " (" + Math.round(Buffer.byteLength(html) / 1024) +
 // carrying the sync code. Code only: never a secret, token or member file. developer.php serves it to Admin only.
 var PC_FILES = ["package.json", "package-lock.json", "src/csvimport.js",
   "sync/clubexpress-common.js", "sync/clubexpress-login.js", "sync/clubexpress-members.js", "sync/clubexpress-notloggedin.js",
-  "sync/dashboard-screenshot.js", "sync/sync-members.js", "sync/install-scheduled-task.ps1", "sync/set-token.ps1"];
+  "sync/dashboard-screenshot.js", "sync/sync-members.js",
+  "sync/waivers-job.js", "sync/waivers_download.py", "sync/waivers-onedrive.js", "sync/install-scheduled-task.ps1", "sync/set-token.ps1"];
 function pcCmd(body) {
   return [
   "@echo off",

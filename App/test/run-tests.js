@@ -569,5 +569,24 @@ test("sorting puts blanks last in both directions; member numbers sort numerical
 });
 test("dates display as M/D/YYYY", function () { eq(L.formatDate("2025-03-09"), "3/9/2025"); });
 
+console.log("Insurance waiver job (sync/waivers-job.js)");
+var W = require("../sync/waivers-job.js");
+test("counts new waivers and nothing new", function () {
+  eq(W.parseWaiverRun({ status: 0, stdout: "3 email(s) in the Inbox.\r\nsaved: a.pdf\r\nsaved: b.pdf\r\n2 new PDF(s). Output folder: X\r\n", stderr: "" }), { ok: true, saved: 2, message: "" });
+  eq(W.parseWaiverRun({ status: 0, stdout: "0 new PDF(s). Output folder: X\n", stderr: "" }), { ok: true, saved: 0, message: "" });
+});
+test("a failed run keeps the count of what was saved and never passes on names", function () {
+  var a = W.parseWaiverRun({ status: 1, stdout: "saved: a.pdf\n1 new PDF(s). Output folder: X\n", stderr: "1 OneDrive link(s) could not be downloaded.\n" });
+  eq(a, { ok: false, saved: 1, message: "1 OneDrive link(s) could not be downloaded." });
+  var b = W.parseWaiverRun({ status: 1, stdout: "saved: a.pdf\n", stderr: "Traceback (most recent call last):\nFileExistsError: 'Jane Doe Waiver.pdf'\n" });
+  eq([b.ok, b.saved, /FileExistsError/.test(b.message), /Jane/.test(b.message)], [false, 1, true, false]);
+  eq(/Python was not found/.test(W.parseWaiverRun({ error: { code: "ENOENT" } }).message), true);
+  eq(/app password file/.test(W.parseWaiverRun({ status: 1, stderr: "Missing C:\\x\\gmail-app-password.local\n" }).message), true);
+});
+test("the PC setup file carries the waiver scripts", function () {
+  var build = fs.readFileSync(path.join(__dirname, "..", "build.js"), "utf8");
+  ["sync/waivers-job.js", "sync/waivers_download.py", "sync/waivers-onedrive.js"].forEach(function (f) { assert.ok(build.indexOf('"' + f + '"') !== -1, f); });
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

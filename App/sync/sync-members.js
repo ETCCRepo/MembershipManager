@@ -142,6 +142,22 @@ async function dashboardEmail(claim, kind) {
   }
 }
 
+// The scheduled insurance waiver download (Admin -> Insurance waiver job). Never throws; the result (counts only) goes to
+// the site, which records it and emails the "waivers are waiting" notice.
+async function waiverJob(claim) {
+  try {
+    log("Insurance waiver download (" + claim.trigger + ") starting.");
+    const { runWaiverDownload } = require("./waivers-job");
+    const r = runWaiverDownload();
+    log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
+    const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message });
+    if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
+    log("Insurance waiver job: " + res.json.message);
+  } catch (err) {
+    log("Insurance waiver job FAILED: " + err.message);
+  }
+}
+
 // Two runs (daily + a requested one) must not fight over the Chrome profile.
 const LOCK = path.join(__dirname, "sync-members.lock");
 function takeLock() {
@@ -222,7 +238,7 @@ async function main() {
   let poll = null;
   if (flag("--if-due")) {
     poll = await pollSite();
-    if (!poll || (!poll.requested && !poll.dashboard && !poll.membership)) process.exit(0);
+    if (!poll || (!poll.requested && !poll.dashboard && !poll.membership && !poll.waivers)) process.exit(0);
   }
   if (!takeLock()) { log("Another sync is already running; skipping."); process.exit(0); }
   let syncError = null;
@@ -231,6 +247,7 @@ async function main() {
     if (!poll || poll.requested) { try { await main(); } catch (e) { syncError = e; } }
     if (poll && poll.dashboard) await dashboardEmail(poll.dashboard, "dashboard");
     if (poll && poll.membership) await dashboardEmail(poll.membership, "membership");
+    if (poll && poll.waivers) await waiverJob(poll.waivers);
   } finally { dropLock(); }
   if (syncError) throw syncError;
 })().then(() => process.exit(0)).catch(async (err) => {

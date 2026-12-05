@@ -227,6 +227,21 @@ Active in ClubExpress) drop out of the next export and therefore out of the rost
 location, `node sync\clubexpress-members.js --discover --headed` walks the path and prints what is visible at each step. Replace or revoke the token any
 time from Developer → Daily sync (the sync stops until a new token is installed). Local log: `App\sync\sync-members.local.log` (counts only, no member data).
 
+## Insurance waiver job (scheduled download)
+
+Admin -> Email -> **Insurance waiver job**: enable/disable, every 1-30 days at a time (Eastern), optional start/end dates, optional notice recipients,
+**Save settings**, **Run now**, **Check status**, recent runs. It is picked up by the same 5-minute poll as the Dashboard and Membership emails:
+`members-sync.php` answers `waivers: {trigger}` -> `sync/sync-members.js` -> `sync/waivers-job.js` -> `sync/waivers_download.py` (read-only Gmail, saves new
+PDFs, manifest keyed by SHA-256) -> `{status: "waivers", ok, saved, error}` back. State and history: `data/waiver-job.json` (server only). A failed scheduled
+run is retried at most hourly. The notice email holds only the count; if it cannot be sent it is carried to the next run.
+
+**It never redacts or uploads to ClubExpress.** Those need a person to match each form to its signer(s) (`waivers_redact.py`, then `waivers-upload.js` with its plan file).
+
+The PC needs Python 3 on the PATH (or `MEMBERSHIP_PYTHON`) and the Gmail app password in `App\sync\gmail-app-password.local`. Output folder:
+`MEMBERSHIP_WAIVERS_DIR`, default `Z:\Backup\ETCC\Insurance Waivers`. `Setup-ETCC-PC.cmd` copies the scripts and sets that variable on a new PC, but
+does not install Python or the password. A new PC with an empty folder has no manifest, so its first run saves (and counts) every waiver again unless
+`waivers-manifest.json` and the PDFs are copied over. OneDrive-link waivers also use Chrome through `playwright-core`.
+
 ## Setting up email for the reset links
 
 Reset links are sent through the **same Hostinger mailbox settings the Car Show app uses**, as these variables in the *server's* `secrets.php` (the local `App\deploy\secrets.php`

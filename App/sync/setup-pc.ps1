@@ -55,7 +55,7 @@ try {
     [IO.File]::WriteAllBytes($target, [Convert]::FromBase64String($Files[$path]))
   }
   # Where the exported reports are kept on this PC (they hold member data). A folder already chosen is left alone.
-  foreach ($pair in @(@("MEMBERSHIP_EXPORTS_DIR", "exports\Additional Member Data Report"), @("MEMBERSHIP_NLI_DIR", "exports\Members Not Logged In"))) {
+  foreach ($pair in @(@("MEMBERSHIP_EXPORTS_DIR", "exports\Additional Member Data Report"), @("MEMBERSHIP_NLI_DIR", "exports\Members Not Logged In"), @("MEMBERSHIP_WAIVERS_DIR", "exports\Insurance Waivers"))) {
     if (-not [Environment]::GetEnvironmentVariable($pair[0], "User")) {
       $dir = Join-Path $Root $pair[1]
       New-Item -ItemType Directory -Force $dir | Out-Null
@@ -90,6 +90,7 @@ try {
 
   Write-Host ""
   Write-Host "Done. This PC now runs the sync and the emails. Keep it on, awake and signed in as $env:USERNAME." -ForegroundColor Green
+  Write-Host "The insurance waiver job also needs, set up by hand: Python 3, and the Gmail app password in $App\sync\gmail-app-password.local"
   Write-Host "Check it on the website: Admin -> Daily sync -> Sync now, then wait about 5 minutes."
 } catch {
   Write-Host ""

@@ -8,7 +8,9 @@
 //   POST JSON { status: "failed", error: "..." }                record that the sync could not run
 //   POST JSON { status: "poll" }                                 "Sync now" pressed? -> { requested: true } once; also
 //                                                                { dashboard: {trigger, renderToken} } when a Dashboard email is due
-//                                                                ({ membership: {...} } likewise for the Membership email)
+//                                                                ({ membership: {...} } likewise for the Membership email;
+//                                                                { waivers: {trigger} } when the insurance waiver download is due)
+//   POST JSON { status: "waivers", ok, saved, error }            the result of that download
 //   POST JSON { status: "dashboard", kind, image: base64 PNG }   the screenshot to email (or "dashboardFailed")
 //
 // A full import that is identical to the current roster writes nothing (no new snapshot or log row);
@@ -52,7 +54,7 @@ if (!is_array($body)) sync_out(400, ['ok' => false, 'error' => 'Malformed reques
 if (($body['status'] ?? '') === 'poll') {
     $trig = membership_sync_claim();
     // The same poll also carries the Dashboard email: 'dashboard' is null, or {trigger, renderToken} when one is due.
-    sync_out(200, ['ok' => true, 'requested' => $trig !== false, 'trigger' => $trig, 'dashboard' => membership_dashmail_claim(), 'membership' => membership_dashmail_claim('membership')]);
+    sync_out(200, ['ok' => true, 'requested' => $trig !== false, 'trigger' => $trig, 'dashboard' => membership_dashmail_claim(), 'membership' => membership_dashmail_claim('membership'), 'waivers' => membership_waiver_claim()]);
 }
 
 // Dashboard email: the club computer posts the screenshot it took of the Dashboard (base64 PNG), which is emailed to the
@@ -73,6 +75,15 @@ if (($body['status'] ?? '') === 'dashboard') {
 if (($body['status'] ?? '') === 'dashboardFailed') {
     membership_dashmail_finish(false, 'The screenshot failed: ' . membership_clean_str($body['error'] ?? 'unknown error'), 0, membership_dashmail_kind($body['kind'] ?? ''));
     sync_out(200, ['ok' => true, 'recorded' => 'failure']);
+}
+
+// Insurance waiver job: how the download on the club computer went (a count, never names).
+if (($body['status'] ?? '') === 'waivers') {
+    @include __DIR__ . '/secrets.php';
+    require_once __DIR__ . '/mailer.php';
+    if (empty(membership_waiver_read()['claimedTrigger'])) sync_out(409, ['ok' => false, 'message' => 'No waiver run was waiting for a result.']);
+    list(, $msg) = membership_waiver_finish(!empty($body['ok']), (int)($body['saved'] ?? 0), (string)($body['error'] ?? ''));
+    sync_out(200, ['ok' => true, 'message' => $msg]); // recorded, whether or not the run itself worked
 }
 
 // The task could not produce an export (ClubExpress signed out, page changed...): show it on the site.

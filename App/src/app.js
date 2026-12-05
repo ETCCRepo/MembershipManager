@@ -1505,6 +1505,7 @@
       if (j.emailLog) state.dev.emailLog = j.emailLog;
       if (j.dashmail) state.dev.dashmail = j.dashmail;
       if (j.membmail) state.dev.membmail = j.membmail;
+      if (j.waivers) state.dev.waivers = j.waivers;
       if (j.reeder) { state.dev.reeder = j.reeder; state.reeder = j.reeder.members.map(function (r) { return { memberNumber: r.memberNumber, addedAt: r.addedAt, optedOutAt: r.optedOutAt || null, statusChangedAt: r.statusChangedAt || null }; }); }
       state.dev.error = "";
       state.dev.message = keepMessage ? (j.message || "") : "";
@@ -1806,7 +1807,7 @@
     // remove files (a web page cannot change a PC itself, so each is run there by hand).
     var pcBox = el("div", { class: "panel" });
     pcBox.appendChild(el("h3", { text: "Run on another PC" }));
-    pcBox.appendChild(el("div", { class: "hint", text: "The member sync and the Dashboard and Membership emails run on one Windows 10 or 11 PC. Use these files to install them on a PC or remove them from one. Claude is not needed." }));
+    pcBox.appendChild(el("div", { class: "hint", text: "The member sync, the Dashboard and Membership emails and the insurance waiver download run on one Windows 10 or 11 PC. Use these files to install them on a PC or remove them from one. Claude is not needed." }));
     var pcMsg = el("div", { class: "hint", role: "status" });
     function pcButton(label, which, cls) {
       var btn = el("button", { class: cls, type: "button" }, [label]);
@@ -2273,6 +2274,83 @@
     mailPanel({ key: "dashmail", kind: "dashboard", title: "Dashboard email", picture: "the Dashboard (the first page)" });
     mailPanel({ key: "membmail", kind: "membership", title: "Membership email", picture: "the Monthly Meeting page for last month", meeting: true });
 
+    // Insurance waiver job: scheduled the same way as the emails above, but the club computer downloads new waiver PDFs.
+    (function waiverPanel() {
+      var wj = state.dev.waivers || { settings: {}, checks: {}, history: [] }, ws = wj.settings || {}, wc = wj.checks || {};
+      // Shown in this browser's own time zone, 12-hour; the schedule itself is set in Eastern time.
+      function localTime(iso) {
+        var d = new Date(iso);
+        return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
+      }
+      var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waiver job" }),
+        el("div", { class: "hint", text: "Downloads new PDFs from \"Waiver\" emails in the webmaster Gmail Inbox to the insurance waiver folder on the club computer (Gmail is only read). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
+      var msg = el("div", { class: "hint", role: "status" });
+      function say(cls, text) { msg.className = cls; msg.textContent = text; }
+      function call(action, payload, btn, doneText) {
+        btn.disabled = true; say("hint", "Working…");
+        devApi(action, payload).then(function (j) {
+          btn.disabled = false;
+          if (j && j.ok) { state.dev.waiversNote = doneText || j.message || ""; applyDev(j, false); }
+          else say("errors", (j && j.error) || "That did not work.");
+        }).catch(function () { btn.disabled = false; say("errors", "Could not reach the server. Nothing was changed."); });
+      }
+      if (state.dev.waiversNote) { say("success", state.dev.waiversNote); state.dev.waiversNote = ""; }
+
+      var polled = wj.lastPollAt ? new Date(wj.lastPollAt).getTime() : 0, stale = !polled || Date.now() - polled > 30 * 60000;
+      function line(ok, text) { return el("li", { style: "list-style:none;margin-left:-20px", text: (ok ? "✔ " : "✖ ") + text }); }
+      box.appendChild(el("h4", { text: "Is it ready?" }));
+      box.appendChild(el("ul", {}, [
+        line(wc.syncToken, wc.syncToken ? "Sync token created, so the club computer can be asked to work" : "No sync token yet: create one under Data Import"),
+        line(wc.smtp, wc.smtp ? "Email is set up on the server" : "Email is not set up on the server (SMTP settings in secrets.php)"),
+        line(!stale, "Club computer last checked in: " + (polled ? localTime(wj.lastPollAt) + (stale ? " (over 30 minutes ago; it may be off)" : "") : "not yet (this fills in after its next check)"))
+      ]));
+
+      var on = el("input", { type: "checkbox" }); on.checked = !!ws.enabled;
+      var days = el("input", { type: "number", min: "1", max: "30", step: "1", "aria-label": "Run every this many days", style: "width:80px" }); days.value = String(ws.everyDays || 1);
+      var time = el("input", { type: "time", "aria-label": "Time of day, Eastern" }); time.value = ws.time || "07:00";
+      var start = el("input", { type: "date", "aria-label": "Start date" }); start.value = ws.startDate || "";
+      var end = el("input", { type: "date", "aria-label": "End date" }); end.value = ws.endDate || "";
+      var to = el("textarea", { rows: "3", "aria-label": "Notice recipients", placeholder: "One email address per line (optional)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); to.value = ws.recipients || "";
+      box.appendChild(el("h4", { text: "Settings" }));
+      box.appendChild(el("label", { class: "ctl" }, [on, " Enable the scheduled download (untick to disable, then press Save settings; Run now still works)"]));
+      box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: "Scheduled download is currently " + (ws.enabled ? "ENABLED." : "DISABLED.") }));
+      box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Every ", days, " days at ", time, " (Eastern)"])]));
+      box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Start date (optional) ", start]), el("label", { class: "ctl" }, ["End date (optional; blank = keep running) ", end])]));
+      box.appendChild(el("label", { class: "ctl stack" }, ["Email a notice of new waivers to (admin addresses)", to]));
+      box.appendChild(el("div", { class: "hint", text: "The notice gives only the number of new waivers: no names or files. Up to 25 plain addresses; leave blank for no email." }));
+      var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
+      save.addEventListener("click", function () {
+        call("waiver_save", { enabled: on.checked, everyDays: Number(days.value) || 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Waiver job settings saved.");
+      });
+      var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
+      run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });
+      var check = el("button", { class: "btn", type: "button" }, ["Check status"]);
+      check.addEventListener("click", function () { call("status", undefined, check, "Status updated."); });
+      box.appendChild(el("div", { class: "toolbar" }, [save, run, check]));
+      box.appendChild(msg);
+
+      var notes = [];
+      if (wj.claimedAt) notes.push("Running now on the club computer.");
+      else if (wj.requestedAt) notes.push("Waiting for the club computer's next check-in (requested " + localTime(wj.requestedAt) + ").");
+      if (wj.ended) notes.push("Scheduled runs have ended (the end date has passed).");
+      else if (!ws.enabled) notes.push("The schedule is off.");
+      else if (wj.nextDueAt) notes.push("Next scheduled run: " + localTime(wj.nextDueAt) + " or soon after.");
+      notes.push(wj.lastSentAt ? "Last successful run: " + localTime(wj.lastSentAt) + "." : "No successful run yet.");
+      if (wj.unnotified) notes.push("A notice for " + wj.unnotified + " waiver(s) is still waiting to be sent.");
+      box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: notes.join(" ") }));
+      if ((wj.history || []).length) {
+        box.appendChild(el("h4", { text: "Recent runs" }));
+        box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "New waivers", "Details"].map(function (h) { return el("th", { text: h }); }))]),
+          el("tbody", {}, wj.history.map(function (r) {
+            var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
+            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, String(r.saved || 0), r.message || ""].map(function (c) { return el("td", { text: c }); }));
+          }))
+        ]), "waivers-history")]));
+      }
+      adminSec.waivers = makeCollapsible(box, "dev:waivers");
+    })();
+
     // Email log: every email the website sent (or failed to send), newest first. View opens the full message; Delete
     // removes just that entry. Secret links inside a message are hidden in the stored copy.
     var elog = state.dev.emailLog || [];
@@ -2333,7 +2411,7 @@
     // The sections are shown grouped by job, not in the order they are built above.
     [["Membership data", [adminSec.importMembers, adminSec.sync, adminSec.newPc, adminSec.renewal]],
       ["Members and programs", [adminSec.access, adminSec.reeder]],
-      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.emaillog, adminSec.mail]],
+      ["Email", [adminSec.dashmail, adminSec.membmail, adminSec.waivers, adminSec.emaillog, adminSec.mail]],
       ["Passwords and system", [adminSec.sitePw, adminSec.adminPw, adminSec.system]]].forEach(function (g) {
       view.appendChild(el("h3", { class: "dev-group", text: g[0] }));
       g[1].forEach(function (panel) { view.appendChild(panel); });
