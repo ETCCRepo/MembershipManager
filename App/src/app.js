@@ -1600,10 +1600,25 @@
   // Marks a job history table for the narrow layout; the named columns wrap (call before tkEnhanceTable).
   function runsTable(table) {
     table.classList.add("runs");
-    var long = ["Details", "How to correct", "Email received", "From", "Subject"], at = [];
+    var long = ["Details", "How to correct", "Email received", "From", "Subject", "Members with waivers"], at = [];
     [].forEach.call(table.querySelectorAll("thead th"), function (th, i) { if (long.indexOf(th.textContent) !== -1) at.push(i); });
     [].forEach.call(table.querySelectorAll("tr"), function (tr) { at.forEach(function (i) { if (tr.children[i]) tr.children[i].classList.add("wrap"); }); });
     return table;
+  }
+
+  // The Delete button at the end of a job history row.
+  function deleteRunCell(job, run) {
+    var btn = el("button", { class: "btn", type: "button" }, ["Delete"]);
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (!window.confirm("Delete this history row (" + fmtDateTime(run.at) + ")? Only the row is removed; this cannot be undone.")) return;
+      btn.disabled = true;
+      devApi("job_history_delete", { job: job, at: run.at, message: String(run.message || run.note || "") }).then(function (j) {
+        btn.disabled = false;
+        if (j && j.ok) applyDev(j, false); else window.alert((j && j.error) || "Could not delete that row.");
+      }).catch(function () { btn.disabled = false; window.alert("Could not reach the server. Nothing was deleted."); });
+    });
+    return el("td", {}, [btn]);
   }
 
   function buildDeveloperView() {
@@ -1833,9 +1848,9 @@
     else {
       var how = { manual: "Sync now", scheduled: "Scheduled", browser: "Upload", direct: "Run on the computer" };
       syBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(runsTable(el("table", { class: "grid static" }, [
-        el("thead", {}, [el("tr", {}, ["When", "How", "Result", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+        el("thead", {}, [el("tr", {}, ["When", "How", "Result", "Details", "How to correct", ""].map(function (h) { return el("th", { text: h }); }))]),
         el("tbody", {}, slog.map(function (e) {
-          return el("tr", {}, [fmtDateTime(e.at), how[e.trigger] || e.trigger || "", e.ok ? "OK" : "FAILED", e.message || "", L.jobFix(e.ok, e.message)].map(function (c) { return el("td", { text: String(c) }); }));
+          return el("tr", {}, [fmtDateTime(e.at), how[e.trigger] || e.trigger || "", e.ok ? "OK" : "FAILED", e.message || "", L.jobFix(e.ok, e.message)].map(function (c) { return el("td", { text: String(c) }); }).concat([deleteRunCell("sync", e)]));
         }))
       ])), "syncLog")]));
     }
@@ -2136,7 +2151,7 @@
     rwBox.appendChild(el("h4", { text: "Automatic send history" }));
     if (!runs.length) rwBox.appendChild(el("div", { class: "hint", text: "No automatic runs yet. Each time the cron job runs, a row is added here." }));
     else rwBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(runsTable(el("table", { class: "grid static" }, [
-      el("thead", {}, [el("tr", {}, ["Ran at", "Run by", "Result", "Members reported", "Details", "How to correct", "Email"].map(function (h) { return el("th", { text: h }); }))]),
+      el("thead", {}, [el("tr", {}, ["Ran at", "Run by", "Result", "Members reported", "Details", "How to correct", "Email", ""].map(function (h) { return el("th", { text: h }); }))]),
       el("tbody", {}, runs.map(function (r) {
         var mailLink = "";
         if (r.emailId) {
@@ -2150,7 +2165,7 @@
           });
         }
         return el("tr", {}, [fmtDateTime(r.at), r.source === "cron" ? "Cron job" : "Site visit", statusText[r.status] || r.status, r.sent ? String(r.sent) : "", r.note || "", L.jobFix(r.status !== "failed", r.note)]
-          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [mailLink])]));
+          .map(function (c) { return el("td", { text: String(c) }); }).concat([el("td", {}, [mailLink]), deleteRunCell("reeder", r)]));
       }))
     ])), "reeder-runs")]));
     rwBox.appendChild(el("div", { class: "toolbar" }, [rwSave, rwTest, rwSend]));
@@ -2303,9 +2318,9 @@
         dmBox.appendChild(el("h4", { text: "Recent runs" }));
         var dmKinds = { scheduled: "Automatic", manual: "Send now", test: "Test" };
         dmBox.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(runsTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Details", "How to correct", ""].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, dm.history.map(function (r) {
-            return el("tr", {}, [fmtDateTime(r.at), dmKinds[r.trigger] || r.trigger || "", r.ok ? "Sent" : "Failed", r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: String(c) }); }));
+            return el("tr", {}, [fmtDateTime(r.at), dmKinds[r.trigger] || r.trigger || "", r.ok ? "Sent" : "Failed", r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: String(c) }); }).concat([deleteRunCell(k.kind, r)]));
           }))
         ])), k.key + "-history")]));
       }
@@ -2382,7 +2397,7 @@
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));
         box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(runsTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Email received", "From", "Subject", "Email", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Email received", "From", "Subject", "Email", "Members with waivers", "Added to profiles", "Details", "How to correct", ""].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, wj.history.map(function (r) {
             var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
             var n = function (v) { return v === null || v === undefined ? "—" : String(v); };
@@ -2398,7 +2413,7 @@
             var cells = [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails),
               mails.length ? lines(function (m) { return m.date ? localTime(m.date) : ""; }) : (r.emailDates || []).map(localTime).join("\n") || "—",
               lines(function (m) { return m.from; }), lines(function (m) { return m.subject; })].map(function (c) { return el("td", { text: c }); });
-            return el("tr", {}, cells.concat([links], [n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); })));
+            return el("tr", {}, cells.concat([links], [lines(function (m) { return (m.members || []).join("; "); }), n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }), [deleteRunCell("waivers", r)]));
           }))
         ])), "waivers-history")]));
       }

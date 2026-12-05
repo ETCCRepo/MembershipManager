@@ -135,6 +135,16 @@ class Waivers(unittest.TestCase):
             self.assertEqual((total, outcome, failed), (3, {"trashed": 3}, 1))
             self.assertEqual((trashed, len(copied), len(os.listdir(os.path.join(out, "Emails")))), ([b"1", b"3", b"4"], 3, 3))
 
+    def test_names_the_members_a_form_was_added_to(self):
+        man = {"files": {"a": {"file": "x.pdf", "upload": [{"number": "100", "name": "Jane Test", "verified": True},
+                                                          {"number": "101", "name": "Joe Test", "verified": False}]},
+                         "b": {"file": "y.pdf", "upload": None}}}
+        self.assertEqual(w.waiver_members(man, ["a", "b", "zzz"]), ["Jane Test (100)", "waiting: y.pdf"])
+        with tempfile.TemporaryDirectory() as out:
+            meta = {}
+            w.handle_message(mail("Waiver"), out, {"files": {}}, meta=meta)
+            self.assertEqual(meta["members"], ["waiting: 2026-12-01 Jane Doe Waiver.pdf"])
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")

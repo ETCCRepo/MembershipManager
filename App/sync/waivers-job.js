@@ -33,7 +33,7 @@ function emailOutcome(stdout) {
   const emailDates = (text.match(/^found: .*$/gm) || []).map((l) => l.slice(7).trim()).filter((d) => /^\d{4}-\d\d-\d\dT/.test(d)).slice(0, 50);
   const emailList = [];
   for (const line of text.match(/^email: .*$/gm) || []) {
-    try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || "") }); }
+    try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [] }); }
     catch (err) { /* a cut-off line */ }
   }
   return { emailDates, emailList, trashed: num(/^(\d+) email\(s\) moved to Trash\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };

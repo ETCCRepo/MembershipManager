@@ -2176,7 +2176,9 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         if (!is_array($e)) continue;
         $t = strtotime((string)($e['date'] ?? ''));
         $mid = trim((string)($e['messageId'] ?? ''), " <>\t\r\n");
-        $emailList[] = ['date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
+        $names = [];
+        foreach (array_slice(is_array($e['members'] ?? null) ? $e['members'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 120); if ($n !== '') $names[] = $n; }
+        $emailList[] = ['members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
     if ($trashed !== null) $message .= ' Copied and moved to the Gmail Trash: ' . $trashed . '.';
@@ -2300,4 +2302,29 @@ function membership_job_results_send() {
             foreach ($to as $addr) membership_send_mail($addr, $subject, $text);
         }
     } catch (Throwable $e) { /* a notice must never break the job that caused it */ }
+}
+
+// Removes one row from a job's run history (Admin "Delete" button), found by its time and message. Only the history row
+// goes: schedules, last-run times and any email already sent are left alone. Returns true when a row was removed.
+function membership_job_history_delete($job, $at, $message) {
+    $found = false;
+    $drop = function ($rows) use ($at, $message, &$found) {
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $r) {
+            if (!$found && (string)($r['at'] ?? '') === $at && (string)($r['message'] ?? ($r['note'] ?? '')) === $message) { $found = true; continue; }
+            $out[] = $r;
+        }
+        return $out;
+    };
+    if ($job === 'waivers' || $job === 'dashboard' || $job === 'membership') {
+        $fn = function ($d) use ($drop, &$found) { $d['history'] = $drop($d['history'] ?? []); return $found ? $d : false; };
+        if ($job === 'waivers') membership_waiver_update($fn); else membership_dashmail_update($fn, $job);
+    } elseif ($job === 'sync' || $job === 'reeder') {
+        $file = $job === 'sync' ? membership_sync_log_file() : membership_reeder_history_file();
+        membership_with_lock($file, function () use ($file, $drop, &$found) {
+            $rows = $drop(membership_read_json($file, []));
+            return $found ? membership_write_json($file, $rows) : true;
+        });
+    }
+    return $found;
 }

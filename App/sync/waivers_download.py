@@ -153,6 +153,8 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
     if info is not None:
         info.update(waiver=True, date=date, pdfs=len(found), sender=str(msg.get("From", "")), subject=subject,
                     messageId=str(msg.get("Message-ID", "")).strip())
+    if info is not None:
+        info["digests"] = [hashlib.sha256(data).hexdigest() for _, data in found]
     saved = []
     for original, data in found:
         digest = hashlib.sha256(data).hexdigest()
@@ -259,6 +261,22 @@ class MailboxCopier:
                 pass
 
 
+def waiver_members(manifest, digests):
+    """Who the waiver forms of one email belong to, from the manifest: the members each form was added to (verified by the
+    upload step). A form not added to anyone yet is listed by its file name as "waiting", since nothing matches it to a
+    member until a person does."""
+    out = []
+    for digest in digests:
+        entry = manifest["files"].get(digest)
+        if not entry:
+            continue
+        names = [f"{u.get('name', '')} ({u.get('number', '')})" for u in (entry.get("upload") or []) if u.get("verified")]
+        for item in names or ["waiting: " + entry.get("file", "")]:
+            if item not in out:
+                out.append(item)
+    return out
+
+
 def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=onedrive_pdfs, problems=None, copy=None,
                    copy_errors=None, meta=None):
     """One email from the search: save its PDFs, keep a copy of the email, and (when trash is given) move it to the
@@ -268,6 +286,7 @@ def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=one
     saved = process_message(raw, out, manifest, dry_run, fetch_link=fetch_link, problems=mine, info=info)
     if meta is not None:
         meta.update(info)
+        meta["members"] = waiver_members(manifest, info.get("digests", []))
     problems += mine
     if not info.get("waiver"):
         return saved, "other", ""
@@ -311,7 +330,8 @@ def process_all(imap, uids, out, manifest, dry_run, trashing, copier, fetch_link
         if what != "other":
             print("found: " + (date or "undated"))
             print("email: " + json.dumps({"date": date, "from": meta.get("sender", "")[:200], "subject": meta.get("subject", "")[:200],
-                                          "messageId": meta.get("messageId", "")[:250]}))
+                                          "messageId": meta.get("messageId", "")[:250],
+                                          "members": [x[:120] for x in meta.get("members", [])[:20]]}))
             outcome[what] = outcome.get(what, 0) + 1
     return total, outcome, problems, copy_errors, failed
 

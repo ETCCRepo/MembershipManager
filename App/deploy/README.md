@@ -369,3 +369,7 @@ Every scheduled job (data import, Dashboard and Membership emails, insurance wai
 **Chrome does not interrupt:** the one job that needs a real Chrome window (the not-logged-in report) runs on a separate hidden Windows desktop via `sync/run-hidden-desktop.ps1`, so it never takes focus (`node sync/clubexpress-notloggedin.js --show` to watch it). Other scheduled jobs use headless Chrome.
 
 Since 2026-12-05 every email found is processed independently (one failure does not stop the rest), the website's own waiver job emails are ignored, and the waiver history shows each email's time, From, Subject and an "Open email" Gmail link to the copy in the membership mailbox (stored on the server, shown only in Admin; result emails still carry counts only).
+
+Every job history row has a **Delete** button (`job_history_delete` -> `membership_job_history_delete`); it removes only the row.
+
+The waiver history's **Members with waivers** column lists, per found email, the members its forms were added to and verified (from `waivers-manifest.json`); a form not yet added shows as "waiting: <file>".
