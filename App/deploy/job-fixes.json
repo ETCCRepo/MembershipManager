@@ -1,5 +1,17 @@
 [
  [
+  "membership mailbox app password file|membership mailbox sign-in",
+  "Create a Google app password for etccwebsite.membership@gmail.com and save it on the club computer in App\\sync\\gmail-membership-app-password.local, then press Run now."
+ ],
+ [
+  "Insurance Waivers folder",
+  "In the etccwebsite.membership@gmail.com Gmail, create a label named Insurance Waivers (and make sure it is shown in IMAP), then press Run now."
+ ],
+ [
+  "copied into the membership mailbox",
+  "The email stayed in the Inbox. Check the membership mailbox has free storage and press Run now again."
+ ],
+ [
   "never reported",
   "Check that the club computer is on, signed in to Windows and online, then run the job again. Details are in App\\sync\\sync-members.local.log on that computer."
  ],

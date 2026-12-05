@@ -90,7 +90,7 @@ try {
 
   Write-Host ""
   Write-Host "Done. This PC now runs the sync and the emails. Keep it on, awake and signed in as $env:USERNAME." -ForegroundColor Green
-  Write-Host "The insurance waiver job also needs, set up by hand: Python 3, and the Gmail app password in $App\sync\gmail-app-password.local"
+  Write-Host "The insurance waiver job also needs, set up by hand: Python 3, and the Gmail app passwords in $App\sync\gmail-app-password.local (webmaster) and gmail-membership-app-password.local (membership)"
   Write-Host "Check it on the website: Admin -> Daily sync -> Sync now, then wait about 5 minutes."
 } catch {
   Write-Host ""

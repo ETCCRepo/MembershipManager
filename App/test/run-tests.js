@@ -596,6 +596,11 @@ test("the waiver job reports each found email's date and what happened to it", f
   eq(o, { emailDates: ["2026-12-05T09:00:00-05:00"], trashed: 1, kept: 1 });
   eq(W.emailOutcome("crash"), { emailDates: [], trashed: null, kept: null });
 });
+test("a membership mailbox problem is reported as itself, with its own fix", function () {
+  var m = "Missing the membership mailbox app password file (gmail-membership-app-password.local).";
+  eq(W.parseWaiverRun({ status: 1, stdout: "0 new PDF(s). Output folder: X\n", stderr: m + "\n" }).message, m);
+  assert.ok(/etccwebsite\.membership/.test(require("../src/logic.js").jobFix(false, m)));
+});
 test("a failed job run says how to correct it; a good run says nothing", function () {
   var L = require("../src/logic.js");
   eq(L.jobFix(true, "anything"), "");

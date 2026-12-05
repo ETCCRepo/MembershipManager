@@ -4,7 +4,8 @@
 
 Without --trash the mailbox is opened read-only and nothing on Gmail changes (messages are fetched with BODY.PEEK).
 With --trash (what the scheduled job uses; owner's decision 2026-12-05) each waiver email is first copied to the
-"Emails" folder inside the output folder and then moved to the Gmail Trash -- only when a waiver PDF was obtained from
+"Emails" folder inside the output folder, then copied into the "Insurance Waivers" folder of the membership mailbox
+(its own app password in App/sync/gmail-membership-app-password.local), and only then moved to the Gmail Trash -- only when a waiver PDF was obtained from
 it with no problem. An email that gave no PDF (or whose OneDrive link failed) stays in the Inbox. Needs a Google app password in App/sync/gmail-app-password.local (git-ignored;
 the owner types it in), one line holding the 16-character password.
 
@@ -34,6 +35,9 @@ DEFAULT_OUT = r"Z:\Backup\ETCC\Insurance Waivers"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PASSWORD_FILE = os.path.join(HERE, "gmail-app-password.local")
 MANIFEST = "waivers-manifest.json"
+COPY_ACCOUNT = "etccwebsite.membership@gmail.com"
+COPY_FOLDER = "Insurance Waivers"  # matched in that mailbox ignoring case, also as a sub-folder
+COPY_PASSWORD_FILE = os.path.join(HERE, "gmail-membership-app-password.local")
 SUBJECT_RE = re.compile(r"\bwaivers?\b", re.IGNORECASE)
 CLUB_SENDER_RE = re.compile(r"etccwebsite\.[a-z]+@gmail\.com", re.IGNORECASE)
 LINK_RE = re.compile(r"""https://1drv\.ms/[^\s"'<>]+""")
@@ -187,7 +191,73 @@ def save_email(raw, out):
     return path
 
 
-def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=onedrive_pdfs, problems=None):
+def find_folder(list_lines, wanted=COPY_FOLDER):
+    """The quoted mailbox name from IMAP LIST lines whose last part is the wanted folder, or None."""
+    for line in list_lines:
+        m = re.search(r' "/" (.+)$', line.decode("ascii", "replace") if isinstance(line, bytes) else line)
+        if m and m.group(1).strip('"').split("/")[-1].strip().lower() == wanted.lower():
+            name = m.group(1).strip('"')
+            return '"' + name + '"'
+    return None
+
+
+class MailboxCopier:
+    """Puts a copy of an email into the membership mailbox's Insurance Waivers folder. Connects on first use; the same
+    email (by Message-ID) is not added twice. Raises RuntimeError with a message safe to show on the website."""
+
+    def __init__(self, connect=lambda: imaplib.IMAP4_SSL("imap.gmail.com", timeout=90), password_file=COPY_PASSWORD_FILE):
+        self.connect, self.password_file, self.imap, self.folder, self.error = connect, password_file, None, None, None
+
+    def _open(self):
+        if not os.path.exists(self.password_file):
+            raise RuntimeError("Missing the membership mailbox app password file (gmail-membership-app-password.local).")
+        with open(self.password_file, encoding="utf-8-sig") as f:
+            password = "".join(f.read().split())
+        imap = self.connect()
+        try:
+            imap.login(COPY_ACCOUNT, password)
+        except imaplib.IMAP4.error:
+            raise RuntimeError("Gmail refused the membership mailbox sign-in. Check its app password file.")
+        status, lines = imap.list()
+        folder = find_folder(lines or []) if status == "OK" else None
+        if not folder:
+            raise RuntimeError("The Insurance Waivers folder was not found in the membership mailbox.")
+        if imap.select(folder)[0] != "OK":
+            raise RuntimeError("The Insurance Waivers folder in the membership mailbox could not be opened.")
+        self.imap, self.folder = imap, folder
+
+    def __call__(self, raw):
+        if self.error:  # one sign-in problem is enough: do not retry it for every email
+            raise RuntimeError(self.error)
+        try:
+            if self.imap is None:
+                self._open()
+        except RuntimeError as e:
+            self.error = str(e)
+            raise
+        msg = email.message_from_bytes(raw, policy=policy.default)
+        mid = str(msg.get("Message-ID", "")).strip()
+        if re.fullmatch(r"<[^<>\"\\\s]+>", mid):
+            status, data = self.imap.uid("SEARCH", "HEADER", "Message-ID", '"' + mid + '"')
+            if status == "OK" and data and data[0]:
+                return
+        try:
+            when = imaplib.Time2Internaldate(parsedate_to_datetime(str(msg.get("Date"))))
+        except (TypeError, ValueError):
+            when = None
+        if self.imap.append(self.folder, None, when, raw)[0] != "OK":
+            raise RuntimeError("An email could not be copied into the membership mailbox.")
+
+    def close(self):
+        if self.imap is not None:
+            try:
+                self.imap.logout()
+            except Exception:
+                pass
+
+
+def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=onedrive_pdfs, problems=None, copy=None,
+                   copy_errors=None):
     """One email from the search: save its PDFs, keep a copy of the email, and (when trash is given) move it to the
     Trash. Returns (names saved, "other" | "trashed" | "kept" | "trash-failed", email date)."""
     problems = [] if problems is None else problems
@@ -199,6 +269,13 @@ def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=one
     if dry_run:
         return saved, "kept", info["date"]
     save_email(raw, out)  # the copy comes first: nothing is removed from Gmail unless it is on disk
+    if copy is not None:
+        try:
+            copy(raw)
+        except Exception as e:  # without the mailbox copy the original stays where it is
+            if copy_errors is not None:
+                copy_errors.append(str(e) if isinstance(e, RuntimeError) else "An email could not be copied into the membership mailbox.")
+            return saved, "kept", info["date"]
     if trash is None or mine or not info["pdfs"]:
         return saved, "kept", info["date"]
     return saved, "trashed" if trash() else "trash-failed", info["date"]
@@ -218,6 +295,7 @@ def main():
     os.makedirs(args.out, exist_ok=True)
     manifest = load_manifest(args.out)
 
+    copier = MailboxCopier()
     imap = imaplib.IMAP4_SSL("imap.gmail.com", timeout=90)
     try:
         try:
@@ -234,13 +312,15 @@ def main():
         uids = data[0].split()
         print(f"{len(uids)} email(s) in the Inbox with Waiver/Waivers in the subject.")
         total, problems, outcome = 0, [], {}
+        copy_errors = []
         for uid in uids:
             status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[])")
             if status != "OK" or not isinstance(parts[0], tuple):
                 sys.exit(f"Could not read message {uid.decode()}.")
             # Gmail: adding the \Trash label moves the message to the Trash (kept there about 30 days).
             move = (lambda u=uid: imap.uid("STORE", u, "+X-GM-LABELS", "(\\Trash)")[0] == "OK") if trashing else None
-            names, what, date = handle_message(parts[0][1], args.out, manifest, args.dry_run, move, problems=problems)
+            names, what, date = handle_message(parts[0][1], args.out, manifest, args.dry_run, move, problems=problems,
+                                               copy=copier if trashing else None, copy_errors=copy_errors)
             for name in names:
                 print(("would save: " if args.dry_run else "saved: ") + name)
                 total += 1
@@ -250,11 +330,14 @@ def main():
         print(f"{total} new PDF(s). Output folder: {args.out}")
         print(f"{outcome.get('trashed', 0)} email(s) moved to Trash.")
         print(f"{outcome.get('kept', 0)} email(s) left in the Inbox.")
+        if copy_errors:
+            sys.exit(copy_errors[0])
         if outcome.get("trash-failed"):
             sys.exit(f"{outcome['trash-failed']} email(s) could not be moved to Trash.")
         if problems:
             sys.exit(f"{len(problems)} OneDrive link(s) could not be downloaded.")
     finally:
+        copier.close()
         try:
             imap.logout()
         except Exception:

@@ -9,7 +9,7 @@ const cp = require("child_process");
 const DEFAULT_OUT = "Z:\\Backup\\ETCC\\Insurance Waivers";
 const TIMEOUT = 15 * 60000;
 // The messages waivers_download.py ends with that are safe to show on the website.
-const KNOWN = [/^Missing .*gmail-app-password\.local/, /^Gmail refused the sign-in/, /^Could not open the mailbox/, /^Gmail search failed/, /^Could not read message \d+/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to Trash/];
+const KNOWN = [/^Missing .*gmail-app-password\.local/, /^Gmail refused the sign-in/, /^Could not open the mailbox/, /^Gmail search failed/, /^Could not read message \d+/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to Trash/, /membership mailbox/];
 
 // Counts from the download's manifest: forms on file, member profiles a waiver was added to (and verified) by the manual
 // upload step, and forms still waiting to be added. null when the manifest cannot be read.
@@ -49,7 +49,7 @@ function parseWaiverRun(run) {
   else {
     const known = err.find((l) => KNOWN.some((re) => re.test(l)));
     const type = /^([A-Za-z_.]*(?:Error|Exception|abort))\b/.exec(err[err.length - 1] || "");
-    if (known) message = /^Missing /.test(known) ? "The Gmail app password file (gmail-app-password.local) is missing on the club computer." : known;
+    if (known) message = /^Missing .*gmail-app-password\.local/.test(known) ? "The Gmail app password file (gmail-app-password.local) is missing on the club computer." : known;
     else message = "The download script failed" + (type ? " (" + type[1] + ")" : " (exit " + run.status + ")") + ". Run waivers_download.py on the club computer to see why.";
   }
   return { ok: false, saved, message };

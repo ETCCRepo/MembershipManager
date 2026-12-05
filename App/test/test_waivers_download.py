@@ -82,6 +82,34 @@ class Waivers(unittest.TestCase):
             self.assertEqual(w.handle_message(mail("Waiver"), out, {"files": {}}, dry_run=True, trash=lambda: 1 / 0)[1], "kept")
             self.assertEqual(os.listdir(out), [])
 
+    def test_copies_to_the_membership_folder_before_trashing(self):
+        calls = []
+
+        class Box:
+            def login(self, user, password): calls.append(user)
+            def list(self): return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren) "/" "Members/Insurance Waivers"']
+            def select(self, folder): return "OK", []
+            def uid(self, *a): return "OK", [b""]
+            def append(self, folder, flags, when, raw): calls.append(folder); return "OK", []
+            def logout(self): pass
+
+        with tempfile.TemporaryDirectory() as out:
+            pw = os.path.join(out, "pw")
+            with open(pw, "w") as f:
+                f.write("abcd")
+            copier = w.MailboxCopier(connect=Box, password_file=pw)
+            what = w.handle_message(mail("Waiver"), out, {"files": {}}, copy=copier, trash=lambda: calls.append("trash") or True)[1]
+            self.assertEqual((what, calls), ("trashed", [w.COPY_ACCOUNT, '"Members/Insurance Waivers"', "trash"]))
+
+    def test_nothing_is_trashed_when_the_membership_copy_fails(self):
+        with tempfile.TemporaryDirectory() as out:
+            errors = []
+            copier = w.MailboxCopier(password_file=os.path.join(out, "missing"))
+            what = w.handle_message(mail("Waiver"), out, {"files": {}}, copy=copier, copy_errors=errors, trash=lambda: 1 / 0)[1]
+            self.assertEqual(what, "kept")
+            self.assertIn("gmail-membership-app-password.local", errors[0])
+            self.assertIsNone(w.find_folder([b'(\\X) "/" "Members"']))
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")

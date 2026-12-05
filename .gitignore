@@ -22,4 +22,5 @@ App/deploy/data/
 
 # Gmail app password for the waiver download -- never commit
 App/sync/gmail-app-password.local
+App/sync/gmail-membership-app-password.local
 __pycache__/

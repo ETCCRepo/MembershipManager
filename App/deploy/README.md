@@ -231,7 +231,7 @@ time from Developer → Daily sync (the sync stops until a new token is installe
 
 Admin -> Email -> **Insurance waiver job**: enable/disable, every 1-30 days at a time (Eastern), optional start/end dates, optional notice recipients,
 **Save settings**, **Run now**, **Check status**, recent runs. It is picked up by the same 5-minute poll as the Dashboard and Membership emails:
-`members-sync.php` answers `waivers: {trigger}` -> `sync/sync-members.js` -> `sync/waivers-job.js` -> `sync/waivers_download.py` (since 2026-12-05 run with `--trash`: copies each waiver email to `Insurance Waivers\Emails`, then moves it to the Gmail Trash unless no PDF could be saved from it; saves new
+`members-sync.php` answers `waivers: {trigger}` -> `sync/sync-members.js` -> `sync/waivers-job.js` -> `sync/waivers_download.py` (since 2026-12-05 run with `--trash`: copies each waiver email to `Insurance Waivers\Emails` and into the `Insurance Waivers` folder of etccwebsite.membership@gmail.com (needs `sync/gmail-membership-app-password.local`; nothing is trashed if that copy fails), then moves it to the Gmail Trash unless no PDF could be saved from it; saves new
 PDFs, manifest keyed by SHA-256) -> `{status: "waivers", ok, saved, error}` back. State and history: `data/waiver-job.json` (server only). A failed scheduled
 run is retried at most hourly. The notice email holds only the count; if it cannot be sent it is carried to the next run.
 
