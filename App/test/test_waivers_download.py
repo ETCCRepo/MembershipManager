@@ -116,6 +116,25 @@ class Waivers(unittest.TestCase):
                 self.assertEqual(w.handle_message(mail(subject), out, {"files": {}}, trash=lambda: 1 / 0)[1], "other")
             self.assertEqual(w.handle_message(mail("WAIVERS"), out, {"files": {}}, trash=lambda: True)[1], "trashed")
 
+    def test_processes_every_email_even_when_one_fails(self):
+        mails = {b"1": mail("Waiver", "A.pdf", b"%PDF-1.4 a"), b"2": None, b"3": mail("WAIVERS", "C.pdf", b"%PDF-1.4 c"),
+                 b"4": mail("waivers", "D.pdf", b"%PDF-1.4 d")}
+        trashed, copied = [], []
+
+        class Box:
+            def uid(self, cmd, uid, *a):
+                if cmd == "STORE":
+                    trashed.append(uid)
+                    return "OK", []
+                if mails[uid] is None:
+                    raise OSError("connection hiccup")
+                return "OK", [(b"x", mails[uid])]
+
+        with tempfile.TemporaryDirectory() as out:
+            total, outcome, problems, copy_errors, failed = w.process_all(Box(), list(mails), out, {"files": {}}, False, True, copied.append)
+            self.assertEqual((total, outcome, failed), (3, {"trashed": 3}, 1))
+            self.assertEqual((trashed, len(copied), len(os.listdir(os.path.join(out, "Emails")))), ([b"1", b"3", b"4"], 3, 3))
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")

@@ -356,3 +356,4 @@ table.grid td.actions-cell { white-space: normal; width: 260px; min-width: 220px
 .dev-view .panel table.grid.runs th, .dev-view .panel table.grid.runs td { width: 1%; white-space: nowrap; vertical-align: top; }
 .dev-view .panel table.grid.runs td:first-child { width: 1%; color: inherit; font-weight: 400; }
 .dev-view .panel table.grid.runs td.wrap { width: auto; min-width: 200px; white-space: pre-line; line-height: 1.45; }
+.dev-view .panel table.grid.runs td.wrap { max-width: 320px; }

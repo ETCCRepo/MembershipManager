@@ -1600,7 +1600,7 @@
   // Marks a job history table for the narrow layout; the named columns wrap (call before tkEnhanceTable).
   function runsTable(table) {
     table.classList.add("runs");
-    var long = ["Details", "How to correct", "Email received"], at = [];
+    var long = ["Details", "How to correct", "Email received", "From", "Subject"], at = [];
     [].forEach.call(table.querySelectorAll("thead th"), function (th, i) { if (long.indexOf(th.textContent) !== -1) at.push(i); });
     [].forEach.call(table.querySelectorAll("tr"), function (tr) { at.forEach(function (i) { if (tr.children[i]) tr.children[i].classList.add("wrap"); }); });
     return table;
@@ -2382,11 +2382,23 @@
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));
         box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(runsTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Email received", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Email received", "From", "Subject", "Email", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, wj.history.map(function (r) {
             var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
             var n = function (v) { return v === null || v === undefined ? "—" : String(v); };
-            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), (r.emailDates || []).map(localTime).join("\n") || "—", n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
+            // One line per found email in each of the email columns, so they read across.
+            var mails = r.emailList || [];
+            function lines(f) { return mails.map(function (m) { return f(m) || "—"; }).join("\n") || "—"; }
+            var links = el("td", {});
+            mails.forEach(function (m) {
+              // Opens the copy in the membership mailbox (the person must be signed in to that account).
+              links.appendChild(el("div", {}, [m.messageId ? el("a", { href: "https://mail.google.com/mail/u/?authuser=etccwebsite.membership%40gmail.com#search/rfc822msgid%3A" + encodeURIComponent(m.messageId), target: "_blank", rel: "noopener noreferrer" }, ["Open email"]) : "—"]));
+            });
+            if (!mails.length) links.textContent = "—";
+            var cells = [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails),
+              mails.length ? lines(function (m) { return m.date ? localTime(m.date) : ""; }) : (r.emailDates || []).map(localTime).join("\n") || "—",
+              lines(function (m) { return m.from; }), lines(function (m) { return m.subject; })].map(function (c) { return el("td", { text: c }); });
+            return el("tr", {}, cells.concat([links], [n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); })));
           }))
         ])), "waivers-history")]));
       }

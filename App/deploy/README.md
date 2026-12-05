@@ -367,3 +367,5 @@ Every scheduled job (data import, Dashboard and Membership emails, insurance wai
 **Job result emails** (a "Job result email" section in each job's own Admin card, `data/job-notify.json`): Off / Failures only / Every run, with its own recipient list (blank = admin mailbox). Results are queued and sent at the end of the request (`membership_job_result_queue`). The fix wording is shared by screen and email in `deploy/job-fixes.json` (uploaded by `ftp-deploy.sh`).
 
 **Chrome does not interrupt:** the one job that needs a real Chrome window (the not-logged-in report) runs on a separate hidden Windows desktop via `sync/run-hidden-desktop.ps1`, so it never takes focus (`node sync/clubexpress-notloggedin.js --show` to watch it). Other scheduled jobs use headless Chrome.
+
+Since 2026-12-05 every email found is processed independently (one failure does not stop the rest), the website's own waiver job emails are ignored, and the waiver history shows each email's time, From, Subject and an "Open email" Gmail link to the copy in the membership mailbox (stored on the server, shown only in Admin; result emails still carry counts only).

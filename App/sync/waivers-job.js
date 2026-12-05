@@ -9,7 +9,7 @@ const cp = require("child_process");
 const DEFAULT_OUT = "Z:\\Backup\\ETCC\\Insurance Waivers";
 const TIMEOUT = 15 * 60000;
 // The messages waivers_download.py ends with that are safe to show on the website.
-const KNOWN = [/^Missing .*gmail-app-password\.local/, /^Gmail refused the sign-in/, /^Could not open the mailbox/, /^Gmail search failed/, /^Could not read message \d+/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to Trash/, /membership mailbox/];
+const KNOWN = [/^Missing .*gmail-app-password\.local/, /^Gmail refused the sign-in/, /^Could not open the mailbox/, /^Gmail search failed/, /^Could not read message \d+/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to Trash/, /membership mailbox/, /^\d+ email\(s\) could not be processed/];
 
 // Counts from the download's manifest: forms on file, member profiles a waiver was added to (and verified) by the manual
 // upload step, and forms still waiting to be added. null when the manifest cannot be read.
@@ -26,12 +26,17 @@ function emailsFound(stdout) {
   return m ? Number(m[1]) : null;
 }
 
-// The dates of the waiver emails the run found, and how many it moved to the Trash or left in the Inbox.
+// The waiver emails the run found (date, sender, subject, message id -- shown only in Admin), their dates, and how many it moved to the Trash or left in the Inbox.
 function emailOutcome(stdout) {
   const text = String(stdout || "");
   const num = (re) => { const m = re.exec(text); return m ? Number(m[1]) : null; };
   const emailDates = (text.match(/^found: .*$/gm) || []).map((l) => l.slice(7).trim()).filter((d) => /^\d{4}-\d\d-\d\dT/.test(d)).slice(0, 50);
-  return { emailDates, trashed: num(/^(\d+) email\(s\) moved to Trash\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
+  const emailList = [];
+  for (const line of text.match(/^email: .*$/gm) || []) {
+    try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || "") }); }
+    catch (err) { /* a cut-off line */ }
+  }
+  return { emailDates, emailList, trashed: num(/^(\d+) email\(s\) moved to Trash\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
 }
 
 // result of spawnSync -> { ok, saved, message }

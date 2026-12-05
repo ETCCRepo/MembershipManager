@@ -1,5 +1,9 @@
 [
  [
+  "could not be processed",
+  "The other emails were processed. Those left in the Inbox are tried again on the next run; if it repeats, run python App\\sync\\waivers_download.py on the club computer to see why."
+ ],
+ [
   "membership mailbox app password file|membership mailbox sign-in",
   "Create a Google app password for etccwebsite.membership@gmail.com and save it on the club computer in App\\sync\\gmail-membership-app-password.local, then press Run now."
  ],

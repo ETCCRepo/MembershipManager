@@ -2170,6 +2170,15 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         if ($t !== false) $emailDates[] = gmdate('c', $t);
     }
     $trashed = $num('trashed'); $kept = $num('kept');
+    // Who sent each found email and its subject, for the history (Admin only), plus its message id for the Gmail link.
+    $emailList = [];
+    foreach (array_slice(is_array($stats['emailList'] ?? null) ? $stats['emailList'] : [], 0, 50) as $e) {
+        if (!is_array($e)) continue;
+        $t = strtotime((string)($e['date'] ?? ''));
+        $mid = trim((string)($e['messageId'] ?? ''), " <>\t\r\n");
+        $emailList[] = ['date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
+            'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
+    }
     if ($trashed !== null) $message .= ' Copied and moved to the Gmail Trash: ' . $trashed . '.';
     if ($kept) $message .= ' Left in the Inbox (no waiver PDF could be saved from them): ' . $kept . '.';
     $message = trim($message);
@@ -2182,7 +2191,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     }
     $message = mb_substr(trim($message), 0, 500);
     membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
-    $counts = ['emailDates' => $emailDates, 'trashed' => $trashed, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
+    $counts = ['emailList' => $emailList, 'emailDates' => $emailDates, 'trashed' => $trashed, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
         $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;

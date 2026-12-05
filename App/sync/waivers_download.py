@@ -151,7 +151,8 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
             if problems is not None:
                 problems.append(subject)
     if info is not None:
-        info.update(waiver=True, date=date, pdfs=len(found))
+        info.update(waiver=True, date=date, pdfs=len(found), sender=str(msg.get("From", "")), subject=subject,
+                    messageId=str(msg.get("Message-ID", "")).strip())
     saved = []
     for original, data in found:
         digest = hashlib.sha256(data).hexdigest()
@@ -259,12 +260,14 @@ class MailboxCopier:
 
 
 def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=onedrive_pdfs, problems=None, copy=None,
-                   copy_errors=None):
+                   copy_errors=None, meta=None):
     """One email from the search: save its PDFs, keep a copy of the email, and (when trash is given) move it to the
     Trash. Returns (names saved, "other" | "trashed" | "kept" | "trash-failed", email date)."""
     problems = [] if problems is None else problems
     info, mine = {}, []
     saved = process_message(raw, out, manifest, dry_run, fetch_link=fetch_link, problems=mine, info=info)
+    if meta is not None:
+        meta.update(info)
     problems += mine
     if not info.get("waiver"):
         return saved, "other", ""
@@ -281,6 +284,36 @@ def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=one
     if trash is None or mine or not info["pdfs"]:
         return saved, "kept", info["date"]
     return saved, "trashed" if trash() else "trash-failed", info["date"]
+
+
+def process_all(imap, uids, out, manifest, dry_run, trashing, copier, fetch_link=onedrive_pdfs):
+    """Every found email, one at a time and independently: one that fails (cannot be read, saved or moved) is counted and
+    left in the Inbox, and the rest are still processed. Returns (new PDFs, outcomes, OneDrive problems, copy errors,
+    emails that failed)."""
+    total, outcome, problems, copy_errors, failed = 0, {}, [], [], 0
+    for uid in uids:
+        try:
+            status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[])")
+            if status != "OK" or not isinstance(parts[0], tuple):
+                raise RuntimeError("could not be read")
+            # Gmail: adding the \\Trash label moves the message to the Trash (kept there about 30 days).
+            move = (lambda u=uid: imap.uid("STORE", u, "+X-GM-LABELS", "(\\Trash)")[0] == "OK") if trashing else None
+            meta = {}
+            names, what, date = handle_message(parts[0][1], out, manifest, dry_run, move, fetch_link=fetch_link,
+                                               problems=problems, copy=copier, copy_errors=copy_errors, meta=meta)
+        except Exception as e:  # printed for the person at the computer; the website only gets the count
+            print(f"problem with message {uid.decode()}: {type(e).__name__}: {e}")
+            failed += 1
+            continue
+        for name in names:
+            print(("would save: " if dry_run else "saved: ") + name)
+            total += 1
+        if what != "other":
+            print("found: " + (date or "undated"))
+            print("email: " + json.dumps({"date": date, "from": meta.get("sender", "")[:200], "subject": meta.get("subject", "")[:200],
+                                          "messageId": meta.get("messageId", "")[:250]}))
+            outcome[what] = outcome.get(what, 0) + 1
+    return total, outcome, problems, copy_errors, failed
 
 
 def main():
@@ -314,22 +347,8 @@ def main():
             sys.exit("Gmail search failed.")
         uids = data[0].split()
         print(f"{len(uids)} email(s) in the Inbox with Waiver/Waivers in the subject.")
-        total, problems, outcome = 0, [], {}
-        copy_errors = []
-        for uid in uids:
-            status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[])")
-            if status != "OK" or not isinstance(parts[0], tuple):
-                sys.exit(f"Could not read message {uid.decode()}.")
-            # Gmail: adding the \Trash label moves the message to the Trash (kept there about 30 days).
-            move = (lambda u=uid: imap.uid("STORE", u, "+X-GM-LABELS", "(\\Trash)")[0] == "OK") if trashing else None
-            names, what, date = handle_message(parts[0][1], args.out, manifest, args.dry_run, move, problems=problems,
-                                               copy=copier if trashing else None, copy_errors=copy_errors)
-            for name in names:
-                print(("would save: " if args.dry_run else "saved: ") + name)
-                total += 1
-            if what != "other":
-                print("found: " + (date or "undated"))
-                outcome[what] = outcome.get(what, 0) + 1
+        total, outcome, problems, copy_errors, failed = process_all(
+            imap, uids, args.out, manifest, args.dry_run, trashing, copier if trashing else None)
         print(f"{total} new PDF(s). Output folder: {args.out}")
         print(f"{outcome.get('trashed', 0)} email(s) moved to Trash.")
         print(f"{outcome.get('kept', 0)} email(s) left in the Inbox.")
@@ -339,6 +358,8 @@ def main():
             sys.exit(f"{outcome['trash-failed']} email(s) could not be moved to Trash.")
         if problems:
             sys.exit(f"{len(problems)} OneDrive link(s) could not be downloaded.")
+        if failed:
+            sys.exit(f"{failed} email(s) could not be processed and stay in the Inbox.")
     finally:
         copier.close()
         try:
