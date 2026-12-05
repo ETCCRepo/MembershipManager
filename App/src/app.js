@@ -1573,7 +1573,7 @@
   function resultEmailBox(job) {
     var jn = state.dev.jobNotify || {}, mode = (jn.jobs || {})[job] || "off", who = (jn.to || {})[job] || "";
     var box = el("div", {}, [el("h4", { text: "Job result email" }),
-      el("div", { class: "hint", text: "Emails what ran, whether it worked and, if not, why and how to correct it." + (job === "sync" ? " The data import can run often, so \"Failures only\" is usually enough." : "") })]);
+      el("div", { class: "hint", text: "Emails what ran, whether it worked and, if not, why and how to correct it." + (job === "waivers" ? " It also lists the names of the members who had a waiver." : "") + (job === "sync" ? " The data import can run often, so \"Failures only\" is usually enough." : "") })]);
     var msg = el("div", { class: "hint", role: "status" });
     state.dev.jobNotifyNote = state.dev.jobNotifyNote || {};
     if (state.dev.jobNotifyNote[job]) { msg.className = "success"; msg.textContent = state.dev.jobNotifyNote[job]; delete state.dev.jobNotifyNote[job]; }

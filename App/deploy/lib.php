@@ -2212,6 +2212,21 @@ function membership_waiver_backfill($list) {
     return $filled;
 }
 
+// The result email's list of who had a waiver among the emails found: members whose form is on their profile, and forms
+// not yet matched to a member (listed by file name).
+function membership_waiver_names_text($emailList) {
+    if (!$emailList) return '';
+    $members = []; $waiting = [];
+    foreach ($emailList as $e) {
+        foreach ($e['members'] ?? [] as $n) {
+            if (strpos($n, 'waiting: ') === 0) $waiting[substr($n, 9)] = true; else $members[$n] = true;
+        }
+    }
+    $text = "\nMembers who had a waiver (" . count($members) . "):\n" . ($members ? '  ' . implode("\n  ", array_keys($members)) : '  none') . "\n";
+    if ($waiting) $text .= "\nForms not yet added to a member (" . count($waiting) . "):\n  " . implode("\n  ", array_keys($waiting)) . "\n";
+    return $text;
+}
+
 // Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
 // failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
 function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
@@ -2260,7 +2275,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         else { $ok = false; $message .= ' The notice email could not be sent (check the Email log); it will be tried again.'; }
     }
     $message = mb_substr(trim($message), 0, 500);
-    membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
+    membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, membership_waiver_names_text($emailList));
     $counts = ['account' => $set['readFrom'], 'emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
@@ -2335,13 +2350,14 @@ function membership_job_fix($message) {
     return 'See the job history in Admin and the Email log.';
 }
 
-function membership_job_result_queue($job, $ok, $trigger, $message) {
+// $extra = more lines for the email only (not stored in the history message).
+function membership_job_result_queue($job, $ok, $trigger, $message, $extra = '') {
     if (!isset(MEMBERSHIP_JOBS[$job])) return;
     if (empty($GLOBALS['job_mail_results'])) {
         $GLOBALS['job_mail_results'] = [];
         register_shutdown_function('membership_job_results_send');
     }
-    $GLOBALS['job_mail_results'][] = ['job' => $job, 'ok' => (bool)$ok, 'trigger' => (string)$trigger, 'message' => (string)$message, 'at' => time()];
+    $GLOBALS['job_mail_results'][] = ['job' => $job, 'ok' => (bool)$ok, 'trigger' => (string)$trigger, 'message' => (string)$message, 'extra' => (string)$extra, 'at' => time()];
 }
 
 function membership_job_results_send() {
@@ -2366,7 +2382,7 @@ function membership_job_results_send() {
             $when->setTimezone(new DateTimeZone('America/New_York'));
             $text = "Job: " . $name . "\nWhen: " . $when->format('n/j/Y g:i A T') . "\nStarted by: " . ($r['trigger'] ?: 'unknown') .
                 "\nResult: " . ($r['ok'] ? 'Succeeded' : 'FAILED') . "\nDetails: " . ($r['message'] ?: '(none)') .
-                ($r['ok'] ? '' : "\nHow to correct: " . membership_job_fix($r['message'])) . "\n";
+                ($r['ok'] ? '' : "\nHow to correct: " . membership_job_fix($r['message'])) . "\n" . ($r['extra'] ?? '');
             foreach ($to as $addr) membership_send_mail($addr, $subject, $text);
         }
     } catch (Throwable $e) { /* a notice must never break the job that caused it */ }

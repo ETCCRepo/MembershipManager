@@ -385,3 +385,5 @@ Waiver history **View email** shows the email inside Admin (date, From, Subject,
 The Gmail link was removed (it opened whichever account the browser defaulted to). Rows recorded without the email text can be filled from the saved copies: `node sync/waivers-backfill.js` on the club computer.
 
 Insurance waivers can run **every N days at a time** or **every N hours** (1-23, `everyHours` in `data/waiver-job.json`, `membership_waiver_next_due`): N hours after the last run of any kind.
+
+The Insurance waivers result email also lists the members who had a waiver among the emails found, and forms not yet added to a member (`membership_waiver_names_text`).
