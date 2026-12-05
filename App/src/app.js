@@ -2284,7 +2284,7 @@
         return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
       }
       var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waiver job" }),
-        el("div", { class: "hint", text: "Downloads new PDFs from \"Waiver\" emails in the webmaster Gmail Inbox to the insurance waiver folder on the club computer (Gmail is only read). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
+        el("div", { class: "hint", text: "Downloads new PDFs from \"Waiver\" emails in the webmaster Gmail Inbox to the insurance waiver folder on the club computer. Each waiver email is copied to the Emails folder there and then moved to the Gmail Trash; an email no PDF could be saved from stays in the Inbox. It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
       var msg = el("div", { class: "hint", role: "status" });
       function say(cls, text) { msg.className = cls; msg.textContent = text; }
       function call(action, payload, btn, doneText) {
@@ -2342,11 +2342,11 @@
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));
         box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Email received", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, wj.history.map(function (r) {
             var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
             var n = function (v) { return v === null || v === undefined ? "—" : String(v); };
-            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
+            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), (r.emailDates || []).map(localTime).join("; ") || "—", n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
           }))
         ]), "waivers-history")]));
       }

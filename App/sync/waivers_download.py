@@ -1,9 +1,11 @@
 """Download the PDF attachments of "Waiver"/"Waivers" emails in the club webmaster Gmail Inbox.
 
-    python App/sync/waivers_download.py [--dry-run] [--out "Z:\\Backup\\ETCC\\Insurance Waivers"]
+    python App/sync/waivers_download.py [--dry-run] [--trash] [--out "Z:\\Backup\\ETCC\\Insurance Waivers"]
 
-Read-only on Gmail: the mailbox is opened read-only and messages are fetched with BODY.PEEK, so nothing is
-marked read, moved or deleted. Needs a Google app password in App/sync/gmail-app-password.local (git-ignored;
+Without --trash the mailbox is opened read-only and nothing on Gmail changes (messages are fetched with BODY.PEEK).
+With --trash (what the scheduled job uses; owner's decision 2026-12-05) each waiver email is first copied to the
+"Emails" folder inside the output folder and then moved to the Gmail Trash -- only when a waiver PDF was obtained from
+it with no problem. An email that gave no PDF (or whose OneDrive link failed) stays in the Inbox. Needs a Google app password in App/sync/gmail-app-password.local (git-ignored;
 the owner types it in), one line holding the 16-character password.
 
 Every saved PDF is recorded in waivers-manifest.json in the output folder, keyed by its SHA-256, so a re-run
@@ -121,7 +123,7 @@ def onedrive_pdfs(url):
         return list(zip_pdfs(path))
 
 
-def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs, problems=None):
+def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs, problems=None, info=None):
     """Saves the new PDFs of one raw email. Returns the names saved (or that would be saved)."""
     msg = email.message_from_bytes(raw, policy=policy.default)
     subject = str(msg.get("Subject", ""))
@@ -142,6 +144,8 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
             print(f"problem with the OneDrive link in '{subject}': {e}")
             if problems is not None:
                 problems.append(subject)
+    if info is not None:
+        info.update(waiver=True, date=date, pdfs=len(found))
     saved = []
     for original, data in found:
         digest = hashlib.sha256(data).hexdigest()
@@ -163,10 +167,48 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
     return saved
 
 
+def save_email(raw, out):
+    """Keeps a copy of one email (.eml) in <out>\\Emails. Never overwrites; the same email is stored once."""
+    folder = os.path.join(out, "Emails")
+    os.makedirs(folder, exist_ok=True)
+    msg = email.message_from_bytes(raw, policy=policy.default)
+    try:
+        stamp = parsedate_to_datetime(str(msg.get("Date"))).strftime("%Y-%m-%d %H%M")
+    except (TypeError, ValueError):
+        stamp = "undated"
+    subject = os.path.splitext(safe_name(str(msg.get("Subject", "")), "email"))[0][:80]
+    path = os.path.join(folder, f"{stamp} {subject} {hashlib.sha256(raw).hexdigest()[:8]}.eml")
+    if not os.path.exists(path):
+        with open(path, "xb") as f:
+            f.write(raw)
+    with open(path, "rb") as f:
+        if f.read() != raw:
+            raise RuntimeError("the saved copy of an email does not match it")
+    return path
+
+
+def handle_message(raw, out, manifest, dry_run=False, trash=None, fetch_link=onedrive_pdfs, problems=None):
+    """One email from the search: save its PDFs, keep a copy of the email, and (when trash is given) move it to the
+    Trash. Returns (names saved, "other" | "trashed" | "kept" | "trash-failed", email date)."""
+    problems = [] if problems is None else problems
+    info, mine = {}, []
+    saved = process_message(raw, out, manifest, dry_run, fetch_link=fetch_link, problems=mine, info=info)
+    problems += mine
+    if not info.get("waiver"):
+        return saved, "other", ""
+    if dry_run:
+        return saved, "kept", info["date"]
+    save_email(raw, out)  # the copy comes first: nothing is removed from Gmail unless it is on disk
+    if trash is None or mine or not info["pdfs"]:
+        return saved, "kept", info["date"]
+    return saved, "trashed" if trash() else "trash-failed", info["date"]
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=DEFAULT_OUT)
     ap.add_argument("--dry-run", action="store_true", help="list what would be saved; write nothing")
+    ap.add_argument("--trash", action="store_true", help="after copying each waiver email, move it to the Gmail Trash")
     args = ap.parse_args()
 
     if not os.path.exists(PASSWORD_FILE):
@@ -182,7 +224,8 @@ def main():
             imap.login(ACCOUNT, password)
         except imaplib.IMAP4.error:
             sys.exit("Gmail refused the sign-in. Check the app password file.")
-        status, _ = imap.select("INBOX", readonly=True)  # owner's rule: the Inbox only
+        trashing = args.trash and not args.dry_run
+        status, _ = imap.select("INBOX", readonly=not trashing)  # owner's rule: the Inbox only
         if status != "OK":
             sys.exit("Could not open the mailbox.")
         status, data = imap.uid("SEARCH", "X-GM-RAW", '"subject:(waiver OR waivers)"')
@@ -190,15 +233,25 @@ def main():
             sys.exit("Gmail search failed.")
         uids = data[0].split()
         print(f"{len(uids)} email(s) in the Inbox with Waiver/Waivers in the subject.")
-        total, problems = 0, []
+        total, problems, outcome = 0, [], {}
         for uid in uids:
             status, parts = imap.uid("FETCH", uid, "(BODY.PEEK[])")
             if status != "OK" or not isinstance(parts[0], tuple):
                 sys.exit(f"Could not read message {uid.decode()}.")
-            for name in process_message(parts[0][1], args.out, manifest, args.dry_run, problems=problems):
+            # Gmail: adding the \Trash label moves the message to the Trash (kept there about 30 days).
+            move = (lambda u=uid: imap.uid("STORE", u, "+X-GM-LABELS", "(\\Trash)")[0] == "OK") if trashing else None
+            names, what, date = handle_message(parts[0][1], args.out, manifest, args.dry_run, move, problems=problems)
+            for name in names:
                 print(("would save: " if args.dry_run else "saved: ") + name)
                 total += 1
+            if what != "other":
+                print("found: " + (date or "undated"))
+                outcome[what] = outcome.get(what, 0) + 1
         print(f"{total} new PDF(s). Output folder: {args.out}")
+        print(f"{outcome.get('trashed', 0)} email(s) moved to Trash.")
+        print(f"{outcome.get('kept', 0)} email(s) left in the Inbox.")
+        if outcome.get("trash-failed"):
+            sys.exit(f"{outcome['trash-failed']} email(s) could not be moved to Trash.")
         if problems:
             sys.exit(f"{len(problems)} OneDrive link(s) could not be downloaded.")
     finally:

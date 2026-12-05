@@ -591,6 +591,11 @@ test("the waiver job counts forms on file, profiles added and forms waiting, eve
   eq(W.emailsFound("0 email(s) in the Inbox with Waiver/Waivers in the subject.\n"), 0);
   eq(W.emailsFound("nothing"), null);
 });
+test("the waiver job reports each found email's date and what happened to it", function () {
+  var o = W.emailOutcome("found: 2026-12-05T09:00:00-05:00\r\nfound: undated\r\n1 email(s) moved to Trash.\r\n1 email(s) left in the Inbox.\r\n");
+  eq(o, { emailDates: ["2026-12-05T09:00:00-05:00"], trashed: 1, kept: 1 });
+  eq(W.emailOutcome("crash"), { emailDates: [], trashed: null, kept: null });
+});
 test("a failed job run says how to correct it; a good run says nothing", function () {
   var L = require("../src/logic.js");
   eq(L.jobFix(true, "anything"), "");

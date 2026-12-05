@@ -53,6 +53,35 @@ class Waivers(unittest.TestCase):
             self.assertEqual(w.process_message(linked("ETCC <etccwebsite.webmanager@gmail.com>"), out, {"files": {}},
                                                fetch_link=fetch), ["2026-12-05 Doe J Waiver.pdf"])
 
+    def test_copies_the_email_before_trashing_it(self):
+        with tempfile.TemporaryDirectory() as out:
+            raw, seen = mail("Waiver"), []
+            move = lambda: seen.append(len(os.listdir(os.path.join(out, "Emails")))) or True
+            _, what, date = w.handle_message(raw, out, {"files": {}}, trash=move)
+            self.assertEqual((what, seen, date[:10]), ("trashed", [1], "2026-12-01"))
+            name = os.listdir(os.path.join(out, "Emails"))[0]
+            with open(os.path.join(out, "Emails", name), "rb") as f:
+                self.assertEqual(f.read(), raw)
+
+    def test_keeps_emails_it_got_no_pdf_from(self):
+        def boom():
+            raise AssertionError("must not be trashed")
+        def expired(url):
+            raise RuntimeError("expired")
+        m = EmailMessage()
+        m["Subject"], m["From"], m["Date"] = "Waiver", "etccwebsite.webmanager@gmail.com", "Sat, 05 Dec 2026 10:00:00 -0500"
+        m.set_content("https://1drv.ms/f/c/abc?e=1")
+        with tempfile.TemporaryDirectory() as out:
+            self.assertEqual(w.handle_message(mail("Waiver", data=b"MZ no"), out, {"files": {}}, trash=boom)[1], "kept")
+            self.assertEqual(w.handle_message(m.as_bytes(), out, {"files": {}}, trash=boom, fetch_link=expired)[1], "kept")
+            self.assertEqual(w.handle_message(mail("Hello"), out, {"files": {}}, trash=boom)[1], "other")
+            self.assertEqual(w.handle_message(mail("Waiver"), out, {"files": {}}, trash=None)[1], "kept")
+
+    def test_dry_run_never_trashes(self):
+        with tempfile.TemporaryDirectory() as out:
+            self.assertEqual(w.handle_message(mail("Waiver"), out, {"files": {}}, dry_run=True, trash=lambda: 1 / 0)[1], "kept")
+            self.assertEqual(os.listdir(out), [])
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")

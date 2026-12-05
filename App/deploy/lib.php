@@ -2163,6 +2163,15 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     $added = ($profiles !== null && $before !== null) ? max(0, $profiles - $before) : null;
     $message = ($emails !== null ? 'Waiver emails found: ' . $emails . '.' : '')
         . ($added !== null ? ' Added to member profiles since the last run: ' . $added . '.' : '');
+    // When each waiver email found in this run was sent, and what happened to it in Gmail.
+    $emailDates = [];
+    foreach (array_slice(is_array($stats['emailDates'] ?? null) ? $stats['emailDates'] : [], 0, 50) as $d) {
+        $t = is_string($d) ? strtotime($d) : false;
+        if ($t !== false) $emailDates[] = gmdate('c', $t);
+    }
+    $trashed = $num('trashed'); $kept = $num('kept');
+    if ($trashed !== null) $message .= ' Copied and moved to the Gmail Trash: ' . $trashed . '.';
+    if ($kept) $message .= ' Left in the Inbox (no waiver PDF could be saved from them): ' . $kept . '.';
     $message = trim($message);
     if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
     $sent = 0;
@@ -2173,7 +2182,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     }
     $message = mb_substr(trim($message), 0, 500);
     membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message);
-    $counts = ['emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
+    $counts = ['emailDates' => $emailDates, 'trashed' => $trashed, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
         $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;

@@ -4,6 +4,10 @@
   "Check that the club computer is on, signed in to Windows and online, then run the job again. Details are in App\\sync\\sync-members.local.log on that computer."
  ],
  [
+  "could not be moved to Trash",
+  "The email copies are saved. Move those waiver emails to Trash by hand in the webmaster Gmail, then check the app password still has access."
+ ],
+ [
   "signed out|sign in WITH|LoginError",
   "On the club computer run: node sync\\clubexpress-login.js, sign in to ClubExpress with \"Remember Me\" ticked, then run the job again."
  ],
