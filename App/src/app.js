@@ -2342,11 +2342,11 @@
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));
         box.appendChild(el("div", { class: "tablewrap" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
-          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "New waivers found", "Forms on file", "Added to profiles", "Profiles total", "Waiting to add", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
+          el("thead", {}, [el("tr", {}, ["Date", "Type", "Result", "Waiver emails found", "Added to profiles", "Details", "How to correct"].map(function (h) { return el("th", { text: h }); }))]),
           el("tbody", {}, wj.history.map(function (r) {
             var result = !r.ok ? "Failed" : r.saved ? "New waivers saved" : "Nothing new";
             var n = function (v) { return v === null || v === undefined ? "—" : String(v); };
-            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), String(r.saved || 0), n(r.forms), n(r.added), n(r.profiles), n(r.waiting), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
+            return el("tr", {}, [localTime(r.at), r.trigger === "scheduled" ? "Automatic" : "Run now", result, n(r.emails), n(r.added), r.message || "", L.jobFix(r.ok, r.message)].map(function (c) { return el("td", { text: c }); }));
           }))
         ]), "waivers-history")]));
       }

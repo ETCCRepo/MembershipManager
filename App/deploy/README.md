@@ -362,6 +362,6 @@ filtered to Active. ClubExpress only lists lapsed members for roughly the last y
 
 ## Job run history
 
-Every scheduled job (data import, Dashboard and Membership emails, insurance waiver job, Reeder email) keeps a run history in Admin with a "How to correct" column for failures (`logic.js` `jobFix`). A claimed run that never reports back is recorded as failed. The waiver history also shows Waiver emails found, new waivers, forms on file, member profiles added since the last run and in total, and forms waiting (counts only; adding to profiles stays a manual step with `waivers-upload.js`). A computer that is off produces no row until it checks in again.
+Every scheduled job (data import, Dashboard and Membership emails, insurance waiver job, Reeder email) keeps a run history in Admin with a "How to correct" column for failures (`logic.js` `jobFix`). A claimed run that never reports back is recorded as failed. The waiver history also shows Waiver emails found and member profiles added since the last run (counts only; adding to profiles stays a manual step with `waivers-upload.js`). A computer that is off produces no row until it checks in again.
 
 **Job result emails** (Admin -> Job result emails, `data/job-notify.json`): per job Off / Failures only / Every run, to a recipient list (blank = admin mailbox). Results are queued and sent at the end of the request (`membership_job_result_queue`). The fix wording is shared by screen and email in `deploy/job-fixes.json` (uploaded by `ftp-deploy.sh`).

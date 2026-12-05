@@ -2161,9 +2161,9 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     $before = null;
     foreach ($set['history'] as $h) { if (isset($h['profiles'])) { $before = (int)$h['profiles']; break; } }
     $added = ($profiles !== null && $before !== null) ? max(0, $profiles - $before) : null;
-    $message = 'New waivers found: ' . $saved . '.' . ($forms !== null ? ' On file: ' . $forms . '.' : '')
-        . ($profiles !== null ? ' Added to member profiles: ' . ($added !== null ? $added . ' since the last run, ' : '') . $profiles . ' in total.' : '')
-        . ($waiting !== null ? ' Forms waiting to be added: ' . $waiting . '.' : '');
+    $message = ($emails !== null ? 'Waiver emails found: ' . $emails . '.' : '')
+        . ($added !== null ? ' Added to member profiles since the last run: ' . $added . '.' : '');
+    $message = trim($message);
     if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
     $sent = 0;
     if ($pending > 0) {
