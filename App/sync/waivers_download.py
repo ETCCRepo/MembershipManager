@@ -39,6 +39,8 @@ COPY_ACCOUNT = "etccwebsite.membership@gmail.com"
 COPY_FOLDER = "Insurance Waivers"  # matched in that mailbox ignoring case, also as a sub-folder
 COPY_PASSWORD_FILE = os.path.join(HERE, "gmail-membership-app-password.local")
 SUBJECT_RE = re.compile(r"\bwaivers?\b", re.IGNORECASE)
+# The website's own mail about this job also says "waiver" in its subject: never treat it as a waiver email.
+OWN_MAIL_RE = re.compile(r"^(Insurance waiver job: (succeeded|FAILED)|\d+ new insurance waivers? (is|are) waiting for review)$")
 CLUB_SENDER_RE = re.compile(r"etccwebsite\.[a-z]+@gmail\.com", re.IGNORECASE)
 LINK_RE = re.compile(r"""https://1drv\.ms/[^\s"'<>]+""")
 MAX_PDF = 25 * 1024 * 1024
@@ -131,7 +133,7 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
     """Saves the new PDFs of one raw email. Returns the names saved (or that would be saved)."""
     msg = email.message_from_bytes(raw, policy=policy.default)
     subject = str(msg.get("Subject", ""))
-    if not SUBJECT_RE.search(subject):
+    if not SUBJECT_RE.search(subject) or OWN_MAIL_RE.match(subject.strip()):
         return []
     try:
         date = parsedate_to_datetime(str(msg.get("Date"))).isoformat()
@@ -306,7 +308,8 @@ def main():
         status, _ = imap.select("INBOX", readonly=not trashing)  # owner's rule: the Inbox only
         if status != "OK":
             sys.exit("Could not open the mailbox.")
-        status, data = imap.uid("SEARCH", "X-GM-RAW", '"subject:(waiver OR waivers)"')
+        status, data = imap.uid("SEARCH", "X-GM-RAW",
+                                '"subject:(waiver OR waivers) -subject:\\"insurance waiver job\\" -subject:\\"waiting for review\\""')
         if status != "OK":
             sys.exit("Gmail search failed.")
         uids = data[0].split()

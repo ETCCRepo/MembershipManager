@@ -110,6 +110,12 @@ class Waivers(unittest.TestCase):
             self.assertIn("gmail-membership-app-password.local", errors[0])
             self.assertIsNone(w.find_folder([b'(\\X) "/" "Members"']))
 
+    def test_ignores_the_websites_own_mail_about_the_job(self):
+        with tempfile.TemporaryDirectory() as out:
+            for subject in ("Insurance waiver job: succeeded", "Insurance waiver job: FAILED", "3 new insurance waivers are waiting for review"):
+                self.assertEqual(w.handle_message(mail(subject), out, {"files": {}}, trash=lambda: 1 / 0)[1], "other")
+            self.assertEqual(w.handle_message(mail("WAIVERS"), out, {"files": {}}, trash=lambda: True)[1], "trashed")
+
     def test_unsafe_names(self):
         self.assertEqual(w.safe_name("..\\..\\evil.pdf"), "evil.pdf")
         self.assertEqual(w.safe_name("a:b?.exe"), "a_b_.exe.pdf")
