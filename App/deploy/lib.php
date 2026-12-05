@@ -2040,8 +2040,10 @@ function membership_waiver_read() {
     if (!is_array($d)) $d = [];
     $every = (int)($d['everyDays'] ?? 1);
     $time = (string)($d['time'] ?? '07:00');
+    $hours = (int)($d['everyHours'] ?? 0);
     return [
         'kind' => 'waivers',
+        'everyHours' => ($hours >= 1 && $hours <= 23) ? $hours : 0, // 0 = every N days at a time instead
         'readFrom' => filter_var((string)($d['readFrom'] ?? ''), FILTER_VALIDATE_EMAIL) ? (string)$d['readFrom'] : MEMBERSHIP_WAIVER_MAILBOX,
         'folder' => membership_waiver_folder_ok($d['folder'] ?? '') ? (string)$d['folder'] : MEMBERSHIP_WAIVER_FOLDER,
         'enabled' => !empty($d['enabled']),
@@ -2073,7 +2075,10 @@ function membership_waiver_update($fn) {
 }
 
 // Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
-function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null) {
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null) {
+    if ($everyHours !== null && ((int)$everyHours < 0 || (int)$everyHours > 23)) return 'Choose how often to run: every 1 to 23 hours, or use days.';
+    $everyHours = $everyHours === null ? null : (int)$everyHours;
+    if ($everyHours) $everyDays = max(1, min(30, (int)$everyDays ?: 1)); // the days setting is kept but not used
     $readFrom = $readFrom === null ? null : (trim((string)$readFrom) ?: MEMBERSHIP_WAIVER_MAILBOX);
     $folder = $folder === null ? null : (trim((string)$folder) ?: MEMBERSHIP_WAIVER_FOLDER);
     if ($readFrom !== null && !filter_var($readFrom, FILTER_VALIDATE_EMAIL)) return 'Enter a valid email address to read from.';
@@ -2089,7 +2094,8 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
     if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
     $list = membership_dashmail_recipient_list($recipients);
-    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder) {
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder, $everyHours) {
+        if ($everyHours !== null) $d['everyHours'] = $everyHours;
         if ($readFrom !== null) $d['readFrom'] = strtolower($readFrom);
         if ($folder !== null) $d['folder'] = $folder;
         $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
@@ -2099,12 +2105,26 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     return $ok ? '' : 'Could not save. Nothing was changed.';
 }
 
+// When the next scheduled waiver run is due. Every N hours: N hours after the last run of any kind (right away if there
+// has been none), not before midnight Eastern of the start date. Otherwise the shared "every N days at a time" rule.
+function membership_waiver_next_due($set, $now = null) {
+    if (empty($set['everyHours'])) return membership_dashmail_next_due($set, $now);
+    $now = $now === null ? time() : $now;
+    $last = !empty($set['lastRun']['at']) ? (int)strtotime($set['lastRun']['at']) : 0;
+    $ts = $last ? $last + $set['everyHours'] * 3600 : $now;
+    if ($set['startDate'] !== '') {
+        $start = (new DateTime($set['startDate'] . ' 00:00', new DateTimeZone('America/New_York')))->getTimestamp();
+        if ($ts < $start) $ts = $start;
+    }
+    return $ts;
+}
+
 function membership_waiver_due($set, $now) {
     if (!$set['enabled'] || membership_dashmail_ended($set, $now)) return false;
     $lr = $set['lastRun'];
     // A failed attempt is retried at most once an hour.
     if ($lr && empty($lr['ok']) && !empty($lr['at']) && $now - (int)strtotime($lr['at']) < 3600) return false;
-    return $now >= membership_dashmail_next_due($set, $now);
+    return $now >= membership_waiver_next_due($set, $now);
 }
 
 // A claimed job whose result never arrived: records it as a failed run and releases the claim (a pending "run now"
@@ -2264,9 +2284,9 @@ function membership_waiver_public() {
     $list = membership_dashmail_recipient_list($s['recipients']);
     $ended = membership_dashmail_ended($s, time());
     return [
-        'settings' => ['readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
+        'settings' => ['everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
-        'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_dashmail_next_due($s)) : null,
+        'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_waiver_next_due($s)) : null,
         'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],
         'history' => array_slice($s['history'], 0, 100),
         'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],

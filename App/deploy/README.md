@@ -383,3 +383,5 @@ The Admin card is now **Insurance waivers**, with **Email to read from** (defaul
 Waiver history **View email** shows the email inside Admin (date, From, Subject, attachment names, up to 4000 characters of text with 13-19 digit runs hidden; attachment contents stay on the PC). The Gmail link beside it works only in a browser signed in to that mailbox.
 
 The Gmail link was removed (it opened whichever account the browser defaulted to). Rows recorded without the email text can be filled from the saved copies: `node sync/waivers-backfill.js` on the club computer.
+
+Insurance waivers can run **every N days at a time** or **every N hours** (1-23, `everyHours` in `data/waiver-job.json`, `membership_waiver_next_due`): N hours after the last run of any kind.

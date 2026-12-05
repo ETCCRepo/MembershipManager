@@ -2392,13 +2392,21 @@
       box.appendChild(el("div", { class: "hint", text: "The folder is a Gmail label in that mailbox. The club computer needs an app password file for the mailbox; if it is missing, the run's history row names the file." }));
       box.appendChild(el("label", { class: "ctl" }, [on, " Enable the scheduled download (untick to disable, then press Save settings; Run now still works)"]));
       box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: "Scheduled download is currently " + (ws.enabled ? "ENABLED." : "DISABLED.") }));
-      box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Every ", days, " days at ", time, " (Eastern)"])]));
+      // Either every N days at a time of day, or every N hours around the clock.
+      var unit = el("select", { "aria-label": "Run every days or hours" }, [el("option", { value: "days", text: "days" }), el("option", { value: "hours", text: "hours" })]);
+      unit.value = ws.everyHours ? "hours" : "days";
+      if (ws.everyHours) days.value = String(ws.everyHours);
+      var atPart = el("span", {}, [" at ", time, " (Eastern)"]);
+      function showUnit() { var hours = unit.value === "hours"; days.max = hours ? "23" : "30"; atPart.style.display = hours ? "none" : ""; }
+      unit.addEventListener("change", showUnit); showUnit();
+      box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Every ", days, " ", unit, atPart])]));
+      box.appendChild(el("div", { class: "hint", text: "By hours, the next run is that long after the last one (any kind). The club computer checks about every 5 minutes, so a run can start a few minutes late. If the result email is set to Every run, you get one for each." }));
       box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Start date (optional) ", start]), el("label", { class: "ctl" }, ["End date (optional; blank = keep running) ", end])]));
       box.appendChild(el("label", { class: "ctl stack" }, ["Email a notice of new waivers to (admin addresses)", to]));
       box.appendChild(el("div", { class: "hint", text: "The notice gives only the number of new waivers: no names or files. Up to 25 plain addresses; leave blank for no email." }));
       var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
       save.addEventListener("click", function () {
-        call("waiver_save", { readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: Number(days.value) || 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
+        call("waiver_save", { readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
       });
       var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
       run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });
