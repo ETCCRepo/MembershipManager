@@ -55,12 +55,12 @@ function membership_waiver_names_text($emailList) {
         }
     }
     $text = "
-Members who had a waiver (" . count($members) . "):
+Waiver ADDED to the member's profile (" . count($members) . " member(s)):
 ";
     if (!$members) $text .= "  none
 ";
     foreach ($members as $n => $u) $text .= '  ' . $n . ($u !== '' ? "
-    ClubExpress profile: " . $u : '') . "
+    Waiver attachment on their ClubExpress profile (sign in to ClubExpress first): " . $u : '') . "
 ";
     if ($waiting) {
         $text .= "

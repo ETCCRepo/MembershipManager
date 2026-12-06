@@ -70,7 +70,9 @@ function runWaiverDownload(opts = {}) {
   if (run.status === 0 && Array.isArray(opts.roster) && opts.roster.length) { try { auto = require("./waivers-auto").runAuto(out, opts.roster, env); } catch (e) { auto = { tried: 0, ok: false, note: "Adding forms to member profiles failed." }; } }
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }
-  return Object.assign(parseWaiverRun(run), { dir: out, auto, stdout: run.stdout, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
+  const outcome = emailOutcome(run.stdout);
+  if (auto.tried) { try { require("./waivers-auto").refreshEmailList(outcome.emailList, JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* keep the list as the download printed it */ } }
+  return Object.assign(parseWaiverRun(run), { dir: out, auto, stdout: run.stdout, emails: emailsFound(run.stdout) }, outcome, counts || {});
 }
 
 module.exports = { parseWaiverRun, runWaiverDownload, manifestCounts, emailsFound, emailOutcome };

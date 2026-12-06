@@ -59,4 +59,24 @@ function runAuto(dir, roster, env) {
   return { tried: plan.length, ok: up.status === 0, note: up.status === 0 ? "" : "Some forms could not be added to member profiles (see the log on the club computer)." };
 }
 
-module.exports = { parseFormName, matchForm, pendingPlan, runAuto };
+// After forms were added in this run, bring each found email's member names and profile ids up to date from the manifest
+// (the download printed them before the upload ran). Same text as waivers_download.py: "Name (number)", or "waiting: file".
+function refreshEmailList(emailList, manifest) {
+  const entries = Object.values((manifest && manifest.files) || {});
+  for (const e of emailList || []) {
+    if (!e.messageId) continue;
+    const mine = entries.filter((x) => x && x.messageId === e.messageId);
+    if (!mine.length) continue;
+    const members = [], profiles = {}, files = [];
+    for (const x of mine) {
+      if (x.file && !files.includes(x.file)) files.push(x.file);
+      const ok = (Array.isArray(x.upload) ? x.upload : []).filter((u) => u && u.verified);
+      for (const u of ok) if (/^\d+$/.test(String(u.memberId || ""))) profiles[`${u.name} (${u.number})`] = String(u.memberId);
+      for (const n of ok.length ? ok.map((u) => `${u.name} (${u.number})`) : ["waiting: " + (x.file || "")]) if (!members.includes(n)) members.push(n);
+    }
+    e.members = members.slice(0, 20); e.profiles = profiles; if (files.length) e.files = files.slice(0, 20);
+  }
+  return emailList;
+}
+
+module.exports = { parseFormName, matchForm, pendingPlan, runAuto, refreshEmailList };
