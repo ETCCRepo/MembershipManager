@@ -35,6 +35,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (membership_permission_check($permission, $m['memberNumber'] ?? '')) { $member = $m; break; }
             }
             $approved = $member !== null;
+            // History: every form submission, with the member's name when the email is on the roster (else the email).
+            $reqWho = $member ? trim(($member['firstName'] ?? '') . ' ' . ($member['lastName'] ?? '')) : '';
+            if ($reqWho === '') { $any = membership_members_by_email($email); $reqWho = $any ? trim(($any[0]['firstName'] ?? '') . ' ' . ($any[0]['lastName'] ?? '')) : ''; }
+            membership_access_log($permission, $reqWho !== '' ? $reqWho : $email, 'Request form (' . $email . ') - ' . ($member !== null ? 'approved' : 'not approved'), 'Link requested');
             membership_login_record('getaccess:' . $ip, $approved);
             if (!$approved) {
                 $result = 'declined';
