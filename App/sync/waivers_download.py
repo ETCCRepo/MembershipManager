@@ -1,19 +1,21 @@
-"""Process the "Waiver"/"Waivers" emails in the Inbox of the club membership mailbox, etccwebsite.membership@gmail.com
+"""Process the "Waiver"/"Waivers" emails in the Inbox and Junk Mail folders (or the folders given with --scan) of the club membership mailbox, etccwebsite.membership@gmail.com
 (owner's decision 2026-12-05: emails are only read from that mailbox).
 
-    python App/sync/waivers_download.py [--dry-run] [--file] [--out "Z:\\Backup\\ETCC\\Insurance Waivers"]
+    python App/sync/waivers_download.py [--dry-run] [--file] [--scan "Inbox" --scan "Junk Mail"] [--out "Z:\\Backup\\ETCC\\Insurance Waivers"]
 
 For each email: its PDFs are saved to the output folder, a copy of the whole email is kept in the "Emails" folder inside
-it, and with --file (what the scheduled job uses) the email is then moved from the Inbox into that mailbox's
-"Insurance Waivers" folder. Nothing is deleted. An email whose OneDrive link failed stays in the Inbox to be tried again.
+it, and with --file (what the scheduled job uses) the email is then moved from the folder it was found in into that mailbox's
+"Insurance Waivers" folder. Nothing is deleted. An email whose OneDrive link failed stays where it was found to be tried again.
 Without --file the mailbox is opened read-only and nothing on Gmail changes (messages are fetched with BODY.PEEK).
 Needs a Google app password for the mailbox in App/sync/gmail-membership-app-password.local (git-ignored; the owner
 types it in), one line holding the 16-character password.
 
 Every saved PDF is recorded in waivers-manifest.json in the output folder, keyed by its SHA-256, so a re-run
 only saves new files. The manifest is also where the ClubExpress upload step records which member got it.
-A waiver email may link a OneDrive folder instead of attaching files. Those links are followed only in mail sent
-from a club address (etccwebsite.*@gmail.com, which includes forwards), using waivers-onedrive.js (Node + Chrome).
+A waiver email says so in its subject, or in its text when it also has a PDF or a OneDrive link. It may link a OneDrive
+folder instead of attaching files. Those links are followed only in mail sent from a club address (etccwebsite.*@gmail.com,
+which includes forwards) or from a sender listed with --trust (Admin -> Insurance waivers), using waivers-onedrive.js
+(Node + Chrome).
 Python needs only the standard library.
 """
 import argparse
@@ -119,11 +121,25 @@ def free_path(out, name):
     return candidate
 
 
+TRUSTED_SENDERS = []  # extra addresses (or domains) whose OneDrive links may be opened; set from --trust in main()
+
+
+def trusted_sender(addr):
+    """A club address, or one the Admin screen lists (an exact address, or a domain such as example.org)."""
+    addr = addr.strip().lower()
+    return bool(CLUB_SENDER_RE.fullmatch(addr)) or addr in TRUSTED_SENDERS or addr.rpartition("@")[2] in TRUSTED_SENDERS
+
+
 def onedrive_links(msg):
-    """OneDrive share links in the body, only for mail whose single sender is a club address."""
+    """OneDrive share links in the body, only for mail whose single sender is a club address or a trusted sender."""
     senders = getattr(msg.get("From"), "addresses", ())
-    if len(senders) != 1 or not CLUB_SENDER_RE.fullmatch(senders[0].addr_spec):
+    if len(senders) != 1 or not trusted_sender(senders[0].addr_spec):
         return []
+    return body_links(msg)
+
+
+def body_links(msg):
+    """Every OneDrive share link in the plain-text and HTML parts (whoever sent the mail)."""
     links = []
     for part in msg.walk():
         if part.get_content_type() in ("text/plain", "text/html") and not part.get_filename():
@@ -156,13 +172,20 @@ def process_message(raw, out, manifest, dry_run=False, fetch_link=onedrive_pdfs,
     """Saves the new PDFs of one raw email. Returns the names saved (or that would be saved)."""
     msg = email.message_from_bytes(raw, policy=policy.default)
     subject = str(msg.get("Subject", ""))
-    if not SUBJECT_RE.search(subject) or OWN_MAIL_RE.match(subject.strip()):
+    if OWN_MAIL_RE.match(subject.strip()):
+        return []
+    found = list(pdf_attachments(msg))
+    # A waiver email says so in its subject, or, when it does not (a OneDrive "invited you to access a folder" notice), in
+    # its text, and then it must also carry a PDF or a OneDrive link it may open (a trusted sender), so a passing mention,
+    # or a link from a stranger, is not filed away. Such a stranger's link is only noted here, on this computer.
+    if not SUBJECT_RE.search(subject) and not (SUBJECT_RE.search(email_text(msg)) and (found or onedrive_links(msg))):
+        if SUBJECT_RE.search(email_text(msg)) and body_links(msg):
+            print("ignored: a OneDrive link in mail from a sender that is not trusted (add it under Also open OneDrive links in email from): " + subject[:80] + " -- from " + ", ".join(a.addr_spec for a in getattr(msg.get("From"), "addresses", ())))
         return []
     try:
         date = parsedate_to_datetime(str(msg.get("Date"))).isoformat()
     except (TypeError, ValueError):
         date = ""
-    found = list(pdf_attachments(msg))
     for url in onedrive_links(msg):
         if dry_run:
             print("OneDrive folder link in: " + subject + " (not opened in a dry run)")
@@ -248,6 +271,26 @@ def find_folder(list_lines, wanted=FILE_FOLDER):
             name = m.group(1).strip('"')
             return '"' + name + '"'
     return None
+
+
+DEFAULT_SCAN = ["Inbox", "Junk Mail"]
+JUNK_NAMES = ("junk", "junk mail", "junk email", "junk e-mail", "spam")
+
+
+def scan_folder(list_lines, name):
+    """The quoted mailbox name of one folder to scan, or None when the mailbox has no such folder. "Inbox" is INBOX; any
+    of the usual names for the junk folder finds Gmail's Spam folder by its \\Junk marker (its name is "[Gmail]/Spam");
+    anything else is looked up by name like the filing folder."""
+    wanted = name.strip()
+    if wanted.lower() == "inbox":
+        return '"INBOX"'
+    if wanted.lower() in JUNK_NAMES:
+        for line in list_lines:
+            text = line.decode("ascii", "replace") if isinstance(line, bytes) else line
+            m = re.search(r'^\((.*?)\) "/" (.+)$', text)
+            if m and "\\junk" in m.group(1).lower():
+                return '"' + m.group(2).strip('"') + '"'
+    return find_folder(list_lines, wanted)
 
 
 def waiver_members(manifest, digests):
@@ -360,6 +403,8 @@ def main():
     ap.add_argument("--file", action="store_true", help="move each processed waiver email into the filing folder")
     ap.add_argument("--account", default=ACCOUNT, help="the Gmail mailbox whose Inbox is read")
     ap.add_argument("--folder", default=FILE_FOLDER, help="the folder in that mailbox the emails are moved to")
+    ap.add_argument("--trust", action="append", help="an extra sender address or domain whose OneDrive links may be opened (repeat for more)")
+    ap.add_argument("--scan", action="append", help="a folder to look for waiver emails in (repeat for more; default: Inbox and Junk Mail)")
     ap.add_argument("--describe-saved", action="store_true", help="print the saved email copies; touches no mailbox")
     args = ap.parse_args()
 
@@ -367,6 +412,7 @@ def main():
         print("\n".join(describe_saved(args.out)))
         return
 
+    TRUSTED_SENDERS[:] = [t.strip().lower() for t in (args.trust or []) if t.strip()]
     account, wanted = args.account.strip().lower(), args.folder.strip() or FILE_FOLDER
     if not re.fullmatch(r"[^@\s]+@[^@\s]+", account):
         sys.exit("The chosen mailbox address is not valid.")
@@ -386,25 +432,43 @@ def main():
         except imaplib.IMAP4.error:
             sys.exit(f"Gmail refused the {label} sign-in. Check its app password file.")
         filing = args.file and not args.dry_run
+        status, lines = imap.list()
+        lines = lines or [] if status == "OK" else []
         folder = None
         if filing:
-            status, lines = imap.list()
-            folder = find_folder(lines or [], wanted) if status == "OK" else None
+            folder = find_folder(lines, wanted)
             if not folder:
                 sys.exit(f"The {wanted} folder was not found in the {label}.")
-        status, _ = imap.select("INBOX", readonly=not filing)  # owner's rule: the Inbox only
-        if status != "OK":
-            sys.exit("Could not open the mailbox.")
-        status, data = imap.uid("SEARCH", "X-GM-RAW", '"subject:(waiver OR waivers)"')
-        if status != "OK":
-            sys.exit("Gmail search failed.")
-        uids = [u for u in data[0].split() if not is_own_mail(imap, u)]
-        print(f"{len(uids)} email(s) in the Inbox with Waiver/Waivers in the subject.")
-        total, outcome, problems, failed, no_pdf = process_all(imap, uids, args.out, manifest, args.dry_run, folder)
+        # The folders to look in (Admin -> Insurance waivers). All must exist: a missing one would hide emails.
+        scan = []
+        for name in [n.strip() for n in (args.scan or DEFAULT_SCAN) if n.strip()] or DEFAULT_SCAN:
+            found = None if re.search(r'["\\\\]', name) else scan_folder(lines, name)
+            if not found:
+                sys.exit(f"The {name} folder to scan was not found in the {label}.")
+            if found not in [f for _, f in scan] and found != folder:
+                scan.append((name, found))
+        total, outcome, problems, failed, no_pdf, found_count = 0, {}, [], 0, 0, 0
+        for name, mailbox in scan:
+            status, _ = imap.select(mailbox, readonly=not filing)
+            if status != "OK":
+                sys.exit("Could not open the mailbox.")
+            status, data = imap.uid("SEARCH", "X-GM-RAW", '"waiver OR waivers"')  # subject or text; process_message decides
+            if status != "OK":
+                sys.exit("Gmail search failed.")
+            uids = [u for u in data[0].split() if not is_own_mail(imap, u)]
+            found_count += len(uids)
+            one = process_all(imap, uids, args.out, manifest, args.dry_run, folder)
+            total += one[0]
+            for k, v in one[1].items():
+                outcome[k] = outcome.get(k, 0) + v
+            problems += one[2]
+            failed += one[3]
+            no_pdf += one[4]
+        print(f"{found_count} email(s) in the scanned folders ({', '.join(n for n, _ in scan)}) that mention Waiver/Waivers.")
         print(f"{total} new PDF(s). Output folder: {args.out}")
         print(f"{outcome.get('filed', 0)} email(s) filed in the folder.")
         print(f"{no_pdf} filed email(s) had no waiver PDF.")
-        print(f"{outcome.get('kept', 0)} email(s) left in the Inbox.")
+        print(f"{outcome.get('kept', 0)} email(s) left where they were found.")
         if outcome.get("file-failed"):
             sys.exit(f"{outcome['file-failed']} email(s) could not be moved to the filing folder.")
         if problems:

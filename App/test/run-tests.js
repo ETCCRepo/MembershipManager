@@ -306,6 +306,14 @@ test("every membership_* function and MEMBERSHIP_* constant the PHP uses is defi
   assert.ok(r.functions > 60 && r.files >= 10, "the checker should see the real deploy folder");
 });
 
+test("every deploy .php file starts with <?php (anything before it is printed at the top of the page)", function () {
+  var dir = path.join(__dirname, "..", "deploy"), bad = [];
+  fs.readdirSync(dir).filter(function (f) { return /\.php$/.test(f); }).forEach(function (f) {
+    if (fs.readFileSync(path.join(dir, f), "utf8").replace(/^﻿/, "").indexOf("<?php") !== 0) bad.push(f);
+  });
+  eq(bad, []);
+});
+
 console.log("Daily sync script (sync/sync-members.js)");
 test("a dry run on the synthetic export reads, checks and counts it, and sends nothing", function () {
   var cp = require("child_process");
@@ -590,6 +598,11 @@ test("the waiver job counts forms on file, profiles added and forms waiting, eve
   eq(W.manifestCounts(null), null);
   eq(W.emailsFound("0 email(s) in the Inbox with Waiver/Waivers in the subject.\n"), 0);
   eq(W.emailsFound("nothing"), null);
+  eq(W.emailsFound("4 email(s) in the scanned folders (Inbox, Junk Mail) with Waiver/Waivers in the subject.\n"), 4);
+});
+test("the waiver job passes each folder to scan on to the script, and a missing folder is a message safe to show", function () {
+  eq(W.emailOutcome("1 email(s) left where they were found.\n").kept, 1);
+  eq(/was not found/.test(W.parseWaiverRun({ status: 1, stderr: "The Junk Mail folder to scan was not found in the membership mailbox.\n" }).message), true);
 });
 test("the waiver job reports each found email's date and what happened to it", function () {
   var o = W.emailOutcome("found: 2026-12-05T09:00:00-05:00\r\nfound: undated\r\n1 email(s) filed in the folder.\r\n0 filed email(s) had no waiver PDF.\r\n1 email(s) left in the Inbox.\r\n");

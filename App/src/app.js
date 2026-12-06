@@ -2350,11 +2350,14 @@
 
       var dmNotes = [];
       if (dm.claimedAt) dmNotes.push("Being made now by the club computer (" + (dm.claimedTrigger === "test" ? "test" : "send") + ").");
-      else if (dm.requestedAt) dmNotes.push("Waiting for the club computer's next check-in (" + (dm.requestedTest ? "test" : "send now") + " requested " + fmtDateTime(dm.requestedAt) + ").");
-      if (dm.ended) dmNotes.push("Automatic sending has ended (the end date has passed).");
+      else if (dm.requestedAt) dmNotes.push((dm.requestedTest ? "Test" : "Send now") + " requested " + fmtDateTime(dm.requestedAt) + ". It starts at the club computer's next check-in (within about 5 minutes).");
+      if (dm.claimedAt || dm.requestedAt) { /* the request in progress is the news; the schedule is shown once it finishes */ }
+      else if (dm.ended) dmNotes.push("Automatic sending has ended (the end date has passed).");
       else if (!dms.enabled) dmNotes.push("Automatic sending is off.");
       else if (!dm.nextDueAt) dmNotes.push("Automatic sending is on but there are no recipients, so nothing will be sent.");
-      else dmNotes.push("Next automatic email: " + fmtDateTime(dm.nextDueAt) + " or soon after (when the club computer next checks in).");
+      else dmNotes.push(new Date(dm.nextDueAt).getTime() <= Date.now()
+        ? "An automatic email is due now and goes out at the club computer's next check-in (within about 5 minutes)."
+        : "Next automatic email: " + fmtDateTime(dm.nextDueAt) + " or soon after (when the club computer next checks in).");
       dmNotes.push(dm.lastSentAt ? "Last email to the list: " + fmtDateTime(dm.lastSentAt) + "." : "Nothing has been sent to the list yet.");
       dmBox.appendChild(el("div", { class: "hint", style: "font-weight:600", text: dmNotes.join(" ") }));
       if ((dm.history || []).length) {
@@ -2382,7 +2385,7 @@
         return isNaN(d.getTime()) ? "" : d.toLocaleString("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZoneName: "short" });
       }
       var box = el("div", { class: "panel pw-form wide" }, [el("h3", { text: "Insurance waivers" }),
-        el("div", { class: "hint", text: "Processes the \"Waiver\" emails in the Inbox of the mailbox below: saves their PDFs and a copy of each email to the insurance waiver folder on the club computer, then moves the email into the folder below (nothing is deleted). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
+        el("div", { class: "hint", text: "Processes the emails about a waiver (the word is in the subject, or in the text of an email that has a PDF or a OneDrive link) in the folders listed below (Inbox and Junk Mail unless you change them) of the mailbox below: saves their PDFs and a copy of each email to the insurance waiver folder on the club computer, then moves the email into the folder below (nothing is deleted). It does not redact or upload anything to ClubExpress: a person still has to match each form to its signer(s). The club computer has to be on; it checks in with the website about every 5 minutes." })]);
       var msg = el("div", { class: "hint", role: "status" });
       function say(cls, text) { msg.className = cls; msg.textContent = text; }
       function call(action, payload, btn, doneText) {
@@ -2409,12 +2412,14 @@
       var time = el("input", { type: "time", "aria-label": "Time of day, Eastern" }); time.value = ws.time || "07:00";
       var start = el("input", { type: "date", "aria-label": "Start date" }); start.value = ws.startDate || "";
       var end = el("input", { type: "date", "aria-label": "End date" }); end.value = ws.endDate || "";
-      var to = el("textarea", { rows: "3", "aria-label": "Notice recipients", placeholder: "One email address per line (optional)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); to.value = ws.recipients || "";
       var readFrom = el("input", { type: "email", maxlength: "200", "aria-label": "Email to read from", style: "width:100%;max-width:460px" }); readFrom.value = ws.readFrom || "etccwebsite.membership@gmail.com";
       var folder = el("input", { type: "text", maxlength: "100", "aria-label": "Folder to file in", style: "width:100%;max-width:460px" }); folder.value = ws.folder || "Insurance Waivers";
       box.appendChild(el("h4", { text: "Settings" }));
       box.appendChild(el("label", { class: "ctl stack" }, ["Email to read from", readFrom]));
       box.appendChild(el("label", { class: "ctl stack" }, ["Folder to file in", folder]));
+      var scanBox = el("textarea", { rows: "3", "aria-label": "Folders to scan", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); scanBox.value = ws.scanFolders || "Inbox\nJunk Mail";
+      box.appendChild(el("label", { class: "ctl stack" }, ["Folders to scan for waiver emails (one per line)", scanBox]));
+      box.appendChild(el("div", { class: "hint", text: "Default: Inbox and Junk Mail (Gmail's Spam folder). Add any other Gmail label by name, up to 10. Every folder listed must exist or the run stops and says which one is missing. Do not list the filing folder. An email found in the junk folder is filed in the folder above like any other." }));
       box.appendChild(el("div", { class: "hint", text: "The folder is a Gmail label in that mailbox. The club computer needs an app password file for the mailbox; if it is missing, the run's history row names the file." }));
       box.appendChild(el("label", { class: "ctl" }, [on, " Enable the scheduled download (untick to disable, then press Save settings; Run now still works)"]));
       box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: "Scheduled download is currently " + (ws.enabled ? "ENABLED." : "DISABLED.") }));
@@ -2428,14 +2433,16 @@
       box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Every ", days, " ", unit, atPart])]));
       box.appendChild(el("div", { class: "hint", text: "By hours, the next run is that long after the last one (any kind). The club computer checks about every 5 minutes, so a run can start a few minutes late. If the result email is set to Every run, you get one for each." }));
       box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Start date (optional) ", start]), el("label", { class: "ctl" }, ["End date (optional; blank = keep running) ", end])]));
-      box.appendChild(el("label", { class: "ctl stack" }, ["Email a notice of new waivers to (admin addresses)", to]));
-      box.appendChild(el("div", { class: "hint", text: "The notice gives only the number of new waivers: no names or files. Up to 25 plain addresses; leave blank for no email." }));
+      box.appendChild(el("div", { class: "hint", text: "Each run sends one email, set under Job result email below: how many new waivers are waiting, who had a waiver, links to each, and any error with how to fix it. Because it has member names, send it only to people who may see them." }));
       var onlyFound = el("input", { type: "checkbox" }); onlyFound.checked = !!ws.onlyWhenFound;
-      box.appendChild(el("label", { class: "ctl" }, [onlyFound, " Only send emails when an insurance waiver email is found to process"]));
-      box.appendChild(el("div", { class: "hint", text: "When ticked, a run that finds no waiver email sends no result email and no notice. A run that fails still sends its result email if one is set below, so a problem is not hidden." }));
+      box.appendChild(el("label", { class: "ctl" }, [onlyFound, " Only send the result email when an insurance waiver email is found to process"]));
+      box.appendChild(el("div", { class: "hint", text: "When ticked, a run that finds no waiver email sends no result email. A run that fails still sends it if the setting below is Every run or Failures only, so a problem is not hidden." }));
+      var trustBox = el("textarea", { rows: "3", "aria-label": "Trusted senders", placeholder: "One address or domain per line (optional)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); trustBox.value = ws.trustedSenders || "";
+      box.appendChild(el("label", { class: "ctl stack" }, ["Also open OneDrive links in email from (optional)", trustBox]));
+      box.appendChild(el("div", { class: "hint", text: "The club computer opens a OneDrive folder link only in mail from a club address (etccwebsite.*@gmail.com) or from a sender listed here. Use the exact address the email came from (in Gmail: Show original). A OneDrive share notice usually comes from a Microsoft address; listing a whole domain such as onedrive.com lets anyone with a OneDrive account make the club computer download their folder, so prefer an exact address. Up to 10." }));
       var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
       save.addEventListener("click", function () {
-        call("waiver_save", { onlyWhenFound: onlyFound.checked, readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
+        call("waiver_save", { trustedSenders: trustBox.value, scanFolders: scanBox.value, onlyWhenFound: onlyFound.checked, readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value }, save, "Insurance waivers settings saved.");
       });
       var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
       run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });
@@ -2446,12 +2453,14 @@
 
       var notes = [];
       if (wj.claimedAt) notes.push("Running now on the club computer.");
-      else if (wj.requestedAt) notes.push("Waiting for the club computer's next check-in (requested " + localTime(wj.requestedAt) + ").");
-      if (wj.ended) notes.push("Scheduled runs have ended (the end date has passed).");
+      else if (wj.requestedAt) notes.push("Run now requested " + localTime(wj.requestedAt) + ". It starts at the club computer's next check-in (within about 5 minutes).");
+      if (wj.claimedAt || wj.requestedAt) { /* the run in progress is the news; the schedule is shown once it finishes */ }
+      else if (wj.ended) notes.push("Scheduled runs have ended (the end date has passed).");
       else if (!ws.enabled) notes.push("The schedule is off.");
-      else if (wj.nextDueAt) notes.push("Next scheduled run: " + localTime(wj.nextDueAt) + " or soon after.");
+      else if (wj.nextDueAt) notes.push(new Date(wj.nextDueAt).getTime() <= Date.now()
+        ? "A scheduled run is due now and starts at the club computer's next check-in (within about 5 minutes)."
+        : "Next scheduled run: " + localTime(wj.nextDueAt) + " or soon after.");
       notes.push(wj.lastSentAt ? "Last successful run: " + localTime(wj.lastSentAt) + "." : "No successful run yet.");
-      if (wj.unnotified) notes.push("A notice for " + wj.unnotified + " waiver(s) is still waiting to be sent.");
       box.appendChild(el("div", { class: "hint", style: "font-weight:600", text: notes.join(" ") }));
       if ((wj.history || []).length) {
         box.appendChild(el("h4", { text: "Recent runs" }));

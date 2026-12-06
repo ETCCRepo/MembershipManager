@@ -9,7 +9,9 @@ const { chromium } = require("playwright-core");
   try {
     const page = await (await browser.newContext({ acceptDownloads: true, viewport: { width: 1400, height: 1000 } })).newPage();
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.getByText(/\.pdf$/i).first().waitFor({ timeout: 60000 });
+    const noAccess = page.getByText(/you cannot access this document|sign in to (?:view|access)/i).first();
+    const first = await Promise.race([page.getByText(/\.pdf$/i).first().waitFor({ timeout: 60000 }).then(() => "ok"), noAccess.waitFor({ timeout: 60000 }).then(() => "noaccess")]);
+    if (first === "noaccess") throw new Error("OneDrive says the folder cannot be opened without signing in. Share it again as Anyone with the link can view");
     // With nothing selected the command bar's Download takes the whole folder.
     const button = page.getByRole("menuitem", { name: /^download$/i }).or(page.getByRole("button", { name: /^download$/i })).first();
     if (!(await button.isVisible().catch(() => false))) {

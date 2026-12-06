@@ -74,7 +74,7 @@ function request(method, urlStr, headers, body) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
     const lib = u.protocol === "http:" ? http : https;
-    const req = lib.request({ method, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, headers, timeout: 180000 }, (res) => {
+    const req = lib.request({ method, hostname: u.hostname, port: u.port || undefined, path: u.pathname + u.search, headers: Object.assign({ Connection: "close" }, headers), agent: false, timeout: 180000 }, (res) => {
       const chunks = [];
       res.on("data", (c) => chunks.push(c));
       res.on("end", () => {
@@ -93,7 +93,9 @@ function request(method, urlStr, headers, body) {
 
 async function post(payload) {
   const body = Buffer.from(JSON.stringify(payload), "utf8");
-  return request("POST", SITE + "/members-sync.php", { "Content-Type": "application/json", "Content-Length": body.length, "X-Sync-Token": TOKEN }, body);
+  // One retry on a dropped connection (the waiver download blocks this process for a minute, so a reused socket goes stale).
+  const send = () => request("POST", SITE + "/members-sync.php", { "Content-Type": "application/json", "Content-Length": body.length, "X-Sync-Token": TOKEN }, body);
+  try { return await send(); } catch (e) { if (!/ECONN|EPIPE|socket|ETIMEDOUT/i.test(e.code + " " + e.message)) throw e; return send(); }
 }
 
 // Best-effort: tell the site this run failed so the dashboard can say so. Never throws.
@@ -148,7 +150,8 @@ async function waiverJob(claim) {
   try {
     log("Insurance waiver download (" + claim.trigger + ") starting.");
     const { runWaiverDownload } = require("./waivers-job");
-    const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder });
+    const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder, scan: claim.scanFolders, trust: claim.trustedSenders });
+    for (const l of String(r.stdout || "").split("\n")) if (/^(problem with|ignored:|OneDrive)/.test(l.trim())) log("  " + l.trim());
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
     const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));

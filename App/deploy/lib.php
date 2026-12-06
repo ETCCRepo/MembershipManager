@@ -1,29 +1,3 @@
-function membership_waiver_names_text($emailList) {
-    if (!$emailList) return '';
-    $members = []; $waiting = []; $links = [];
-    $base = membership_reset_base_url('waiver-view.php');
-    $ce = 'https://www.etccwebsite.com/content.aspx?page_id=511&club_id=313652&mm=s&actr=3&member_id=';
-    foreach ($emailList as $e) {
-        foreach ($e['members'] ?? [] as $n) {
-            if (strpos($n, 'waiting: ') === 0) { $f = substr($n, 9); $waiting[$f] = $base . '?f=' . rawurlencode($f); }
-            else $members[$n] = isset($e['profiles'][$n]) ? $ce . $e['profiles'][$n] : '';
-        }
-    }
-    $text = "\nMembers who had a waiver (" . count($members) . "):\n";
-    if (!$members) $text .= "  none\n";
-    foreach ($members as $n => $u) $text .= '  ' . $n . ($u !== '' ? "\n    ClubExpress profile: " . $u : '') . "\n";
-    if ($waiting) {
-        $text .= "\nForms not yet added to a member (" . count($waiting) . "):\n";
-        foreach ($waiting as $f => $u) $text .= '  ' . $f . "\n    " . $u . "\n";
-    }
-    $text .= "\nWaiver emails (" . count($emailList) . ") - sign in to Membership Manager Admin first; the links need it:\n";
-    foreach ($emailList as $e) {
-        $text .= '  ' . ($e['subject'] !== '' ? $e['subject'] : '(no subject)') . "\n    View the email: " . $base . '?e=' . membership_waiver_email_id($e) . "\n";
-        foreach ($e['files'] ?? [] as $f) $text .= '    PDF ' . $f . ': ' . $base . '?f=' . rawurlencode($f) . "\n";
-    }
-    return $text;
-}
-
 <?php
 // Shared helpers for index.php, members-import.php and member-import-history.php.
 // Same patterns as the CarShow app's lib.php: lock-guarded JSON read/write and
@@ -2104,7 +2078,7 @@ function membership_dashmail_public($kind = 'dashboard') {
         'nextMeeting' => $s['kind'] === 'membership' ? (membership_dashmail_meeting_next($s, time())['meeting'] ?? null) : null,
         'requestedAt' => $s['requestedAt'], 'requestedTest' => $s['requestedTest'], 'claimedAt' => $s['claimedAt'], 'claimedTrigger' => $s['claimedTrigger'],
         'lastPollAt' => $s['lastPollAt'], 'lastRun' => $s['lastRun'], 'history' => array_slice($s['history'], 0, 100),
-        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
+        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null],
     ];
 }
 
@@ -2114,6 +2088,31 @@ function membership_dashmail_public($kind = 'dashboard') {
 // above and shares their schedule rules (every N days at a time, optional start and end). State: data/waiver-job.json.
 const MEMBERSHIP_WAIVER_MAILBOX = 'etccwebsite.membership@gmail.com';
 const MEMBERSHIP_WAIVER_FOLDER = 'Insurance Waivers';
+// Extra senders whose OneDrive links the club computer may open, besides the club's own etccwebsite.*@gmail.com addresses:
+// exact addresses or domains, up to 10. Invalid entries are dropped when read (membership_waiver_save refuses them).
+function membership_waiver_trust_ok($t) { return filter_var($t, FILTER_VALIDATE_EMAIL) !== false || preg_match('/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i', $t) === 1; }
+function membership_waiver_trust_list($v) {
+    $items = is_array($v) ? $v : preg_split('/[\s,;]+/', (string)$v, -1, PREG_SPLIT_NO_EMPTY);
+    $out = [];
+    foreach ($items as $t) {
+        $t = strtolower(trim((string)$t));
+        if ($t === '' || !membership_waiver_trust_ok($t) || in_array($t, $out, true)) continue;
+        $out[] = $t;
+    }
+    return array_slice($out, 0, 10);
+}
+const MEMBERSHIP_WAIVER_SCAN = ['Inbox', 'Junk Mail']; // the mailbox folders searched for waiver emails by default
+// A list typed one per line (or an array): up to 10 distinct folder names; none valid = the default.
+function membership_waiver_scan_list($v) {
+    $items = is_array($v) ? $v : preg_split('/[\r\n,;]+/', (string)$v, -1, PREG_SPLIT_NO_EMPTY);
+    $out = []; $seen = [];
+    foreach ($items as $f) {
+        $f = trim((string)$f);
+        if (!membership_waiver_folder_ok($f) || isset($seen[strtolower($f)])) continue;
+        $seen[strtolower($f)] = true; $out[] = $f;
+    }
+    return $out ? array_slice($out, 0, 10) : MEMBERSHIP_WAIVER_SCAN;
+}
 function membership_waiver_folder_ok($f) { return is_string($f) && preg_match('/^[^"\\\\\x00-\x1f*%]{1,100}$/', $f) === 1 && trim($f) !== ''; }
 
 function membership_waiver_file() { return membership_data_dir() . '/waiver-job.json'; }
@@ -2129,6 +2128,8 @@ function membership_waiver_read() {
         'everyHours' => ($hours >= 1 && $hours <= 23) ? $hours : 0, // 0 = every N days at a time instead
         'readFrom' => filter_var((string)($d['readFrom'] ?? ''), FILTER_VALIDATE_EMAIL) ? (string)$d['readFrom'] : MEMBERSHIP_WAIVER_MAILBOX,
         'folder' => membership_waiver_folder_ok($d['folder'] ?? '') ? (string)$d['folder'] : MEMBERSHIP_WAIVER_FOLDER,
+        'scanFolders' => membership_waiver_scan_list($d['scanFolders'] ?? null),
+        'trustedSenders' => membership_waiver_trust_list($d['trustedSenders'] ?? []),
         'onlyWhenFound' => !empty($d['onlyWhenFound']), // email results only for runs that found a waiver email to process
         'enabled' => !empty($d['enabled']),
         'everyDays' => ($every >= 1 && $every <= 30) ? $every : 1,
@@ -2159,7 +2160,19 @@ function membership_waiver_update($fn) {
 }
 
 // Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
-function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null, $onlyWhenFound = null) {
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null, $onlyWhenFound = null, $scanFolders = null, $trustedSenders = null) {
+    if ($trustedSenders !== null) {
+        $given = array_values(array_filter(preg_split('/[\s,;]+/', (string)$trustedSenders, -1, PREG_SPLIT_NO_EMPTY), 'strlen'));
+        foreach ($given as $t) { if (!membership_waiver_trust_ok(strtolower($t))) return 'Trusted senders must be email addresses or domains (for example a@example.org or example.org): ' . mb_substr($t, 0, 60) . ' is not.'; }
+        if (count($given) > 10) return 'List up to 10 trusted senders.';
+        $trustedSenders = membership_waiver_trust_list($given);
+    }
+    if ($scanFolders !== null) {
+        $given = is_array($scanFolders) ? $scanFolders : preg_split('/[\r\n,;]+/', (string)$scanFolders, -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($given as $f) { if (trim((string)$f) !== '' && !membership_waiver_folder_ok(trim((string)$f))) return 'A folder to scan is not valid: use names up to 100 characters, without quotes or backslashes.'; }
+        if (count(array_filter(array_map('trim', array_map('strval', $given)), 'strlen')) > 10) return 'Scan up to 10 folders.';
+        $scanFolders = membership_waiver_scan_list($scanFolders);
+    }
     if ($everyHours !== null && ((int)$everyHours < 0 || (int)$everyHours > 23)) return 'Choose how often to run: every 1 to 23 hours, or use days.';
     $everyHours = $everyHours === null ? null : (int)$everyHours;
     if ($everyHours) $everyDays = max(1, min(30, (int)$everyDays ?: 1)); // the days setting is kept but not used
@@ -2174,17 +2187,16 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) return 'The end date must be on or after the start date.';
     if ($everyDays < 1 || $everyDays > 30) return 'Choose how often to run: every 1 to 30 days.';
     if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) return 'Choose a valid time of day.';
-    $bad = [];
-    foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
-    if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
-    $list = membership_dashmail_recipient_list($recipients);
-    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder, $everyHours, $onlyWhenFound) {
+    // $recipients is ignored: results go out in the job result email (membership_waiver_migrate_notice_list moved the old list there).
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $startDate, $endDate, $readFrom, $folder, $everyHours, $onlyWhenFound, $scanFolders, $trustedSenders) {
+        if ($trustedSenders !== null) $d['trustedSenders'] = $trustedSenders;
+        if ($scanFolders !== null) $d['scanFolders'] = $scanFolders;
         if ($everyHours !== null) $d['everyHours'] = $everyHours;
         if ($onlyWhenFound !== null) $d['onlyWhenFound'] = (bool)$onlyWhenFound;
         if ($readFrom !== null) $d['readFrom'] = strtolower($readFrom);
         if ($folder !== null) $d['folder'] = $folder;
         $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
-        $d['startDate'] = $startDate; $d['endDate'] = $endDate; $d['recipients'] = implode("\n", $list);
+        $d['startDate'] = $startDate; $d['endDate'] = $endDate;
         return $d;
     });
     return $ok ? '' : 'Could not save. Nothing was changed.';
@@ -2248,19 +2260,26 @@ function membership_waiver_claim() {
         if ($trigger === false) return $d;
         $d['claimedAt'] = gmdate('c', $now);
         $d['claimedTrigger'] = $trigger;
-        $result = ['trigger' => $trigger, 'readFrom' => $set['readFrom'], 'folder' => $set['folder']];
+        $result = ['trigger' => $trigger, 'readFrom' => $set['readFrom'], 'folder' => $set['folder'], 'scanFolders' => $set['scanFolders'], 'trustedSenders' => $set['trustedSenders']];
         return $d;
     });
     return $result;
 }
 
-// The notice: the count only, never names or attachments. Returns the number of recipients it reached.
-function membership_waiver_notify($count, $to) {
-    $subject = $count . ' new insurance waiver' . ($count === 1 ? ' is' : 's are') . ' waiting for review';
-    $text = $subject . ".\n\nThe PDFs are saved in the insurance waiver folder on the club computer. Nothing has been redacted or uploaded to ClubExpress: each form has to be matched to its signer(s) first.\n\nMembership Manager: " . membership_reset_base_url('') . "\n";
-    $sent = 0;
-    foreach ($to as $addr) { if (membership_send_mail($addr, $subject, $text) === true) $sent++; }
-    return $sent;
+// The earlier separate "notice of new waivers" email (count only) was merged into the job result email. Its recipients
+// move into the waiver job's result-email list once, here, so nobody who got the notice stops hearing about waivers; the old
+// list is then cleared. Called when Admin opens. Returns true when it moved anything.
+function membership_waiver_migrate_notice_list() {
+    $d = membership_read_json(membership_waiver_file(), []);
+    $legacy = membership_dashmail_recipient_list(is_array($d) ? (string)($d['recipients'] ?? '') : '');
+    if (!$legacy) return false;
+    $set = membership_job_notify_read();
+    $have = membership_dashmail_recipient_list($set['to']['waivers']);
+    if (!$have) $have = [membership_mail_recipient()]; // blank meant the admin mailbox
+    $merged = membership_dashmail_recipient_list(implode("\n", array_merge($have, $legacy)));
+    $mode = $set['jobs']['waivers'] === 'off' ? 'all' : $set['jobs']['waivers']; // they were getting a notice, so keep results on
+    if (membership_job_notify_save('waivers', $mode, implode("\n", $merged)) !== '') return false;
+    return membership_waiver_update(function ($d) { $d['recipients'] = ''; return $d; });
 }
 
 // The email's text for the "View email" window: control characters removed, anything card-like hidden again.
@@ -2297,14 +2316,12 @@ function membership_waiver_backfill($list) {
     return $filled;
 }
 
-// Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
-// failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
+// Records how the claimed run ended and queues its result email. $saved = new PDFs this run (some may be saved even when
+// it failed). Returns [ok, message].
 function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     $set = membership_waiver_read();
     $saved = max(0, min(1000, (int)$saved));
     $ok = (bool)$ok;
-    $list = membership_dashmail_recipient_list($set['recipients']);
-    $pending = $list ? $set['unnotified'] + $saved : 0;
     // Counts from the club computer (null = it could not say). "Added" is the rise in verified member profiles since the
     // last run that reported a total; the upload itself is done by a person (waivers-upload.js).
     $num = function ($k) use ($stats) { return isset($stats[$k]) && is_numeric($stats[$k]) ? max(0, min(100000, (int)$stats[$k])) : null; };
@@ -2313,6 +2330,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     foreach ($set['history'] as $h) { if (isset($h['profiles'])) { $before = (int)$h['profiles']; break; } }
     $added = ($profiles !== null && $before !== null) ? max(0, $profiles - $before) : null;
     $message = ($emails !== null ? 'Waiver emails found: ' . $emails . '.' : '')
+        . ($saved > 0 ? ' New waiver PDFs saved: ' . $saved . '.' : '')
         . ($added !== null ? ' Added to member profiles since the last run: ' . $added . '.' : '');
     // When each waiver email found in this run was sent, and what happened to it in Gmail.
     $emailDates = [];
@@ -2339,27 +2357,25 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     }
     if ($filed !== null) $message .= ' Filed in the ' . $set['folder'] . ' folder: ' . $filed . '.';
     if ($noPdf) $message .= ' Of those, with no waiver PDF: ' . $noPdf . '.';
-    if ($kept) $message .= ' Left in the Inbox: ' . $kept . '.';
+    if ($kept) $message .= ' Left where found: ' . $kept . '.';
     $message = trim($message);
     if (!$ok) $message = trim($message . ' ' . (membership_clean_str($error) ?: 'The download failed.'));
-    $sent = 0;
-    if ($pending > 0) {
-        $sent = membership_waiver_notify($pending, $list);
-        if ($sent > 0) { $message .= ' Notice of ' . $pending . ' sent to ' . $sent . ' of ' . count($list) . '.'; $pending = 0; }
-        else { $ok = false; $message .= ' The notice email could not be sent (check the Email log); it will be tried again.'; }
-    }
+    $sent = 0; // kept in each history row (it once counted the separate notice email, which no longer exists)
     $message = mb_substr(trim($message), 0, 500);
     // With "only when a waiver email is found" on, a successful run that found none sends no result email. A failed run still
     // does (per the result email setting), because a failure is worth knowing about even when nothing was found.
     $quiet = $set['onlyWhenFound'] && $ok && $emails === 0;
-    if (!$quiet) membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, membership_waiver_names_text($emailList));
+    // ONE email per run: the job result email (Job result email setting) carries the count, any error and how to fix it,
+    // and the names and links. Admin-only content, so its list is for people allowed to see member names.
+    $review = $saved > 0 ? "\n" . $saved . " new waiver PDF" . ($saved === 1 ? ' is' : 's are') . " waiting for review. They are saved in the insurance waiver folder on the club computer; nothing has been redacted or uploaded to ClubExpress: each form has to be matched to its signer(s) first.\n" : '';
+    if (!$quiet) membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, $review . membership_waiver_names_text($emailList));
     $counts = ['account' => $set['readFrom'], 'emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
-    membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
+    membership_waiver_update(function ($d) use ($ok, $saved, $sent, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
         $entry = ['at' => gmdate('c'), 'ok' => $ok, 'trigger' => $trigger, 'saved' => $saved, 'sent' => $sent, 'message' => $message] + $counts;
         unset($d['claimedAt'], $d['claimedTrigger'], $d['requestedAt']);
         if ($ok) $d['lastSentAt'] = $entry['at'];
-        $d['unnotified'] = $pending;
+        unset($d['unnotified']);
         $d['lastRun'] = $entry;
         $hist = is_array($d['history'] ?? null) ? $d['history'] : [];
         array_unshift($hist, $entry);
@@ -2373,15 +2389,14 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
 function membership_waiver_public() {
     $s = membership_waiver_read();
     $a = membership_auth_read();
-    $list = membership_dashmail_recipient_list($s['recipients']);
     $ended = membership_dashmail_ended($s, time());
     return [
-        'settings' => ['onlyWhenFound' => $s['onlyWhenFound'], 'everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
+        'settings' => ['onlyWhenFound' => $s['onlyWhenFound'], 'everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'scanFolders' => implode("\n", $s['scanFolders']), 'trustedSenders' => implode("\n", $s['trustedSenders']), 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate']],
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
         'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_waiver_next_due($s)) : null,
-        'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],
+        'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'],
         'history' => array_slice($s['history'], 0, 100),
-        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null, 'recipients' => count($list)],
+        'checks' => ['syncToken' => !empty($a['syncTokenHash']), 'smtp' => membership_smtp_config() !== null],
     ];
 }
 

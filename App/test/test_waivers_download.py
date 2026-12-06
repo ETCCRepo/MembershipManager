@@ -88,6 +88,46 @@ class Waivers(unittest.TestCase):
         self.assertEqual(w.find_folder([b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren) "/" "Members/Insurance Waivers"']), '"Members/Insurance Waivers"')
         self.assertIsNone(w.find_folder([b'(\\X) "/" "Members"']))
 
+    def notice(self, sender, subject="Robert Sages invited you to access a folder", text="ETCC 2027 Renewal Waiver Form Updated Share https://1drv.ms/f/s!abc123"):
+        m = EmailMessage()
+        m["Subject"], m["From"], m["Date"] = subject, sender, "Sun, 06 Dec 2026 08:28:07 -0500"
+        m.set_content(text)
+        return m.as_bytes()
+
+    def test_a_waiver_in_the_text_of_a_onedrive_notice_counts_when_the_sender_is_trusted(self):
+        pdf = ("Form.pdf", b"%PDF-1.4 from onedrive")
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return [pdf]
+        raw = self.notice("Robert Sages <robert@example.org>")
+        for trusted, expect in (([], 0), (["robert@example.org"], 1), (["example.org"], 1), (["other.org"], 0)):
+            w.TRUSTED_SENDERS[:] = trusted
+            calls.clear()
+            with tempfile.TemporaryDirectory() as out:
+                info = {}
+                names = w.process_message(raw, out, {"files": {}}, fetch_link=fetch, info=info)
+                self.assertEqual((len(calls), len(names), bool(info.get("waiver"))), (expect, expect, bool(expect)), trusted)
+        w.TRUSTED_SENDERS[:] = []
+
+    def test_club_senders_are_always_trusted_and_a_passing_mention_is_not_a_waiver_email(self):
+        w.TRUSTED_SENDERS[:] = []
+        self.assertTrue(w.trusted_sender("etccwebsite.treasurer@gmail.com"))
+        self.assertFalse(w.trusted_sender("robert@example.org"))
+        with tempfile.TemporaryDirectory() as out:
+            info = {}
+            self.assertEqual(w.process_message(self.notice("Pat <pat@example.org>", "Lunch", "I will bring the waiver tomorrow"), out, {"files": {}}, info=info), [])
+            self.assertFalse(info.get("waiver"))
+
+    def test_scan_folders_inbox_and_the_junk_folder(self):
+        lines = [br'(\HasNoChildren) "/" "INBOX"', br'(\HasNoChildren \Junk) "/" "[Gmail]/Spam"', br'(\HasNoChildren) "/" "Insurance Waivers"']
+        self.assertEqual(w.DEFAULT_SCAN, ["Inbox", "Junk Mail"])
+        self.assertEqual([w.scan_folder(lines, n) for n in ("Inbox", "inbox", "Junk Mail", "Junk Email", "Spam")],
+                         ['"INBOX"', '"INBOX"', '"[Gmail]/Spam"', '"[Gmail]/Spam"', '"[Gmail]/Spam"'])
+        self.assertEqual(w.scan_folder(lines, "Insurance Waivers"), '"Insurance Waivers"')
+        self.assertIsNone(w.scan_folder(lines, "Nowhere"))
+        self.assertIsNone(w.scan_folder([br'(\HasNoChildren) "/" "INBOX"'], "Junk Mail"))
+
     def test_ignores_the_websites_own_mail_about_the_job(self):
         with tempfile.TemporaryDirectory() as out:
             for subject in ("Insurance waiver job: succeeded", "Insurance waiver job: FAILED", "Insurance waivers: succeeded", "3 new insurance waivers are waiting for review"):

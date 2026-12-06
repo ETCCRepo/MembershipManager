@@ -1,4 +1,4 @@
-// The scheduled "ETCC insurance waiver" job on the club PC: runs waivers_download.py (with --file: reads the membership mailbox Inbox, saves new PDFs, copies each waiver email to the Emails folder and then
+// The scheduled "ETCC insurance waiver" job on the club PC: runs waivers_download.py (with --file: reads the folders chosen in Admin (Inbox and Junk Mail unless changed) of the membership mailbox, saves new PDFs, copies each waiver email to the Emails folder and then
 // moves it into that mailbox's Insurance Waivers folder;
 // and records them in the manifest) and boils its output down to counts. Redacting and uploading to ClubExpress are NOT
 // part of this job: a person has to match each form to its signer(s) first (see waivers-upload.js).
@@ -10,7 +10,7 @@ const cp = require("child_process");
 const DEFAULT_OUT = "Z:\\Backup\\ETCC\\Insurance Waivers";
 const TIMEOUT = 15 * 60000;
 // The messages waivers_download.py ends with that are safe to show on the website.
-const KNOWN = [/^Could not open the mailbox/, /^Gmail search failed/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to the filing folder/, /(membership|chosen) mailbox/, /^\d+ email\(s\) could not be processed/];
+const KNOWN = [/^Could not open the mailbox/, /^Gmail search failed/, /^\d+ OneDrive link\(s\) could not be downloaded/, /^\d+ email\(s\) could not be moved to the filing folder/, /(membership|chosen) mailbox/, /folder to scan was not found/, /^\d+ email\(s\) could not be processed/];
 
 // Counts from the download's manifest: forms on file, member profiles a waiver was added to (and verified) by the manual
 // upload step, and forms still waiting to be added. null when the manifest cannot be read.
@@ -23,7 +23,7 @@ function manifestCounts(manifest) {
 
 // How many Waiver emails the run found in the Inbox, or null if it never got that far.
 function emailsFound(stdout) {
-  const m = /^(\d+) email\(s\) in the Inbox/m.exec(String(stdout || ""));
+  const m = /^(\d+) email\(s\) in the (?:Inbox|scanned folders)/m.exec(String(stdout || ""));
   return m ? Number(m[1]) : null;
 }
 
@@ -37,7 +37,7 @@ function emailOutcome(stdout) {
     try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [], body: String(e.body || "").slice(0, 4000), attachments: Array.isArray(e.attachments) ? e.attachments.map(String).slice(0, 20) : [], files: Array.isArray(e.files) ? e.files.map(String).slice(0, 20) : [], profiles: e.profiles && typeof e.profiles === "object" ? Object.fromEntries(Object.entries(e.profiles).slice(0, 20).map(([k, v]) => [String(k), String(v)])) : {} }); }
     catch (err) { /* a cut-off line */ }
   }
-  return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
+  return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left (?:in the Inbox|where they were found)\./m) };
 }
 
 // result of spawnSync -> { ok, saved, message }
@@ -64,11 +64,11 @@ function parseWaiverRun(run) {
 function runWaiverDownload(opts = {}) {
   const env = opts.env || process.env;
   const out = env.MEMBERSHIP_WAIVERS_DIR || DEFAULT_OUT;
-  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"].concat(opts.account ? ["--account", String(opts.account)] : [], opts.folder ? ["--folder", String(opts.folder)] : []),
+  const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"].concat(opts.account ? ["--account", String(opts.account)] : [], opts.folder ? ["--folder", String(opts.folder)] : [], [].concat(...(Array.isArray(opts.scan) ? opts.scan : []).map((n) => ["--scan", String(n)])), [].concat(...(Array.isArray(opts.trust) ? opts.trust : []).map((n) => ["--trust", String(n)]))),
     { encoding: "utf8", timeout: TIMEOUT, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, env, { PYTHONIOENCODING: "utf-8" }) });
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }
-  return Object.assign(parseWaiverRun(run), { dir: out, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
+  return Object.assign(parseWaiverRun(run), { dir: out, stdout: run.stdout, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
 }
 
 module.exports = { parseWaiverRun, runWaiverDownload, manifestCounts, emailsFound, emailOutcome };

@@ -33,6 +33,7 @@ function dev_status() {
     $out['accessReport'] = membership_access_report();
     $out['accessLog'] = membership_access_log_list();
     $out['emailLog'] = membership_email_log_list();
+    membership_waiver_migrate_notice_list(); // once: the old waiver notice list joins the job result email's list
     $out['dashmail'] = membership_dashmail_public();
     $out['membmail'] = membership_dashmail_public('membership');
     $out['waivers'] = membership_waiver_public();
@@ -231,7 +232,7 @@ if ($action === 'jobnotify_save') {
 }
 
 if ($action === 'waiver_save') {
-    $err = membership_waiver_save(!empty($body['enabled']), $body['everyDays'] ?? 1, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['startDate'] ?? '', $body['endDate'] ?? '', $body['readFrom'] ?? null, $body['folder'] ?? null, $body['everyHours'] ?? null, array_key_exists('onlyWhenFound', $body) ? !empty($body['onlyWhenFound']) : null);
+    $err = membership_waiver_save(!empty($body['enabled']), $body['everyDays'] ?? 1, $body['time'] ?? '07:00', $body['recipients'] ?? '', $body['startDate'] ?? '', $body['endDate'] ?? '', $body['readFrom'] ?? null, $body['folder'] ?? null, $body['everyHours'] ?? null, array_key_exists('onlyWhenFound', $body) ? !empty($body['onlyWhenFound']) : null, array_key_exists('scanFolders', $body) ? (string)$body['scanFolders'] : null, array_key_exists('trustedSenders', $body) ? (string)$body['trustedSenders'] : null);
     if ($err !== '') dev_out(422, ['ok' => false, 'error' => $err]);
     dev_out(200, array_merge(dev_status(), ['message' => 'Insurance waivers settings saved.']));
 }
