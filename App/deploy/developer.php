@@ -31,6 +31,7 @@ function dev_status() {
         return ['key' => $key, 'label' => $label, 'builtin' => isset(MEMBERSHIP_BUILTIN_PERMISSIONS[$key]), 'approved' => membership_permission_list($key, true)];
     }, array_keys(membership_permissions()), array_values(membership_permissions()));
     $out['accessReport'] = membership_access_report();
+    $out['accessLog'] = membership_access_log_list();
     $out['emailLog'] = membership_email_log_list();
     $out['dashmail'] = membership_dashmail_public();
     $out['membmail'] = membership_dashmail_public('membership');

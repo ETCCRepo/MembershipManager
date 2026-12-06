@@ -1502,6 +1502,7 @@
       if (j.accessLinks) state.dev.accessLinks = j.accessLinks;
       if (j.permissions) state.dev.permissions = j.permissions;
       if (j.accessReport) state.dev.accessReport = j.accessReport;
+      if (j.accessLog) state.dev.accessLog = j.accessLog;
       if (j.emailLog) state.dev.emailLog = j.emailLog;
       if (j.dashmail) state.dev.dashmail = j.dashmail;
       if (j.membmail) state.dev.membmail = j.membmail;
@@ -2089,6 +2090,17 @@
       sec.appendChild(results);
       pmBox.appendChild(sec);
     });
+    // Website access history: every sign-in this site can see (newest first).
+    var logRows = state.dev.accessLog || [];
+    var logBox = el("div", { style: "margin-top:14px" });
+    logBox.appendChild(el("h3", { text: "Website access history" }));
+    logBox.appendChild(el("div", { class: "hint", text: "Each sign-in to the Membership Manager, and each personal-link sign-in to Car Show, SAM and Vette Fest, with the time, the website and who. The same person on the same site is listed once per 30 minutes. Sign-ins to the other sites with their shared password are not visible here. The latest 2000 are kept." }));
+    if (!logRows.length) logBox.appendChild(el("div", { class: "hint", text: "No sign-ins recorded yet." }));
+    else logBox.appendChild(el("div", { class: "tablewrap", style: "max-height:420px;overflow:auto" }, [tkEnhanceTable(el("table", { class: "grid static" }, [
+      el("thead", {}, [el("tr", {}, ["When", "Website", "Who", "How"].map(function (h) { return el("th", { text: h }); }))]),
+      el("tbody", {}, logRows.map(function (r) { return el("tr", {}, [fmtDateTime(r.at), r.siteName || r.site, r.who, r.how].map(function (c) { return el("td", { text: c || "" }); })); }))
+    ]), "access-history")]));
+    acBox.appendChild(logBox);
     acBox.appendChild(pmBox);
     adminSec.access = makeCollapsible(acBox, "dev:access-control");
 

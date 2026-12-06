@@ -347,11 +347,41 @@ function membership_site_version() {
     return (int)($a['siteVersion'] ?? 0);
 }
 
+// ---- Website access history (Admin -> Access Control): one row per sign-in to any of the club's websites that this
+// site can see: Membership Manager sign-ins (password or personal link) and personal-link sign-ins on Car Show, SAM and
+// Vette Fest (those sites ask sso-verify.php). Newest first, capped at 2000 rows (data/access-log.json). The other
+// sites' rechecks (every ~10 minutes) look the same as sign-ins here, so the same person + site is logged at most once
+// per 30 minutes. Sign-ins to the other sites with their shared password are not visible to this site.
+function membership_access_log_file() { return membership_data_dir() . '/access-log.json'; }
+
+function membership_access_log($site, $who, $how) {
+    $file = membership_access_log_file();
+    $labels = membership_permissions();
+    $name = $labels[$site] ?? $site;
+    membership_with_lock($file, function () use ($file, $site, $name, $who, $how) {
+        $rows = membership_read_json($file, []);
+        if (!is_array($rows)) $rows = [];
+        $now = time();
+        foreach ($rows as $r) {
+            if (($now - (int)strtotime($r['at'] ?? '1970-01-01')) > 1800) break;
+            if (($r['site'] ?? '') === $site && ($r['who'] ?? '') === $who) return;
+        }
+        array_unshift($rows, ['at' => gmdate('c'), 'site' => $site, 'siteName' => $name, 'who' => $who, 'how' => $how]);
+        membership_write_json($file, array_slice($rows, 0, 2000));
+    });
+}
+
+function membership_access_log_list() {
+    $rows = membership_read_json(membership_access_log_file(), []);
+    return is_array($rows) ? $rows : [];
+}
+
 function membership_login_success($via = 'password') {
     session_regenerate_id(true);
     $_SESSION['membership_authenticated'] = true;
     $_SESSION['membership_auth_version'] = membership_site_version();
     $_SESSION['membership_auth_via'] = $via; // 'password' or a member-access link's label, for the dashboard
+    if ($via !== 'render') membership_access_log('website_login', strpos($via, 'link:') === 0 ? substr($via, 5) : 'Shared password', strpos($via, 'link:') === 0 ? 'Personal link' : 'Password');
 }
 
 // ---- Member access links: a named, revocable link (?access=TOKEN) that signs a member straight into the

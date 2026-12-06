@@ -52,4 +52,5 @@ $site = is_array($body) ? (string)($body['site'] ?? '') : '';
 if ($token === '' || !isset(MEMBERSHIP_PERMISSION_SITES[$site])) sso_out(400, ['ok' => false, 'error' => 'Malformed request.']);
 
 $label = membership_access_check($token, $site);
+if ($label !== false) membership_access_log($site, (string)$label, 'Personal link');
 sso_out(200, $label !== false ? ['ok' => true, 'label' => $label, 'memberNumber' => (string)($GLOBALS['access_last_number'] ?? ''), 'access' => 'read'] : ['ok' => false]);
