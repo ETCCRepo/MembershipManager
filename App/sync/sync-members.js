@@ -150,17 +150,6 @@ async function waiverJob(claim) {
     const { runWaiverDownload } = require("./waivers-job");
     const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder });
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
-    // Each waiver PDF of this run goes to the website (private data folder) so the result email can link to it; best effort.
-    for (const e of r.emailList || []) {
-      for (const f of e.files || []) {
-        try {
-          const buf = fs.readFileSync(path.join(r.dir, path.basename(f)));
-          if (buf.length > 14 * 1024 * 1024) continue;
-          const up = await post({ status: "waiverFile", file: path.basename(f), data: buf.toString("base64") });
-          if (up.status !== 200) log("Waiver PDF not uploaded (HTTP " + up.status + ").");
-        } catch (err) { log("Waiver PDF not uploaded: " + err.message); }
-      }
-    }
     const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
     log("Insurance waiver job: " + res.json.message);

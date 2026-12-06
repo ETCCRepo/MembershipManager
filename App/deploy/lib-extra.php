@@ -46,13 +46,38 @@ function membership_waiver_email_id($e) {
 function membership_waiver_names_text($emailList) {
     if (!$emailList) return '';
     $members = []; $waiting = [];
+    $base = membership_reset_base_url('waiver-view.php');
+    $ce = 'https://www.etccwebsite.com/content.aspx?page_id=511&club_id=313652&mm=s&actr=3&member_id=';
     foreach ($emailList as $e) {
         foreach ($e['members'] ?? [] as $n) {
-            if (strpos($n, 'waiting: ') === 0) $waiting[substr($n, 9)] = true; else $members[$n] = true;
+            if (strpos($n, 'waiting: ') === 0) $waiting[substr($n, 9)] = $base . '?e=' . membership_waiver_email_id($e);
+            else $members[$n] = isset($e['profiles'][$n]) ? $ce . $e['profiles'][$n] : '';
         }
     }
-    $text = "\nMembers who had a waiver (" . count($members) . "):\n" . ($members ? '  ' . implode("\n  ", array_keys($members)) : '  none') . "\n";
-    if ($waiting) $text .= "\nForms not yet added to a member (" . count($waiting) . "):\n  " . implode("\n  ", array_keys($waiting)) . "\n";
+    $text = "
+Members who had a waiver (" . count($members) . "):
+";
+    if (!$members) $text .= "  none
+";
+    foreach ($members as $n => $u) $text .= '  ' . $n . ($u !== '' ? "
+    ClubExpress profile: " . $u : '') . "
+";
+    if ($waiting) {
+        $text .= "
+Forms not yet added to a member (" . count($waiting) . ") - PDFs stay on the club computer; the link shows the email:
+";
+        foreach ($waiting as $f => $u) $text .= '  ' . $f . "
+    " . $u . "
+";
+    }
+    $text .= "
+Waiver emails (" . count($emailList) . ") - sign in to Membership Manager Admin first; the links need it:
+";
+    foreach ($emailList as $e) {
+        $text .= '  ' . ($e['subject'] !== '' ? $e['subject'] : '(no subject)') . "
+    View the email: " . $base . '?e=' . membership_waiver_email_id($e) . "
+";
+    }
     return $text;
 }
 
