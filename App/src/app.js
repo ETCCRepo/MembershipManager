@@ -1924,6 +1924,14 @@
     // One "Access Control" card: the permissions lists, each member's sign-in link shown on their own row.
     var acBox = el("div", { class: "panel pw-form wide xwide" }, [el("h3", { text: "Access Control" }),
       el("div", { class: "hint", text: "Who is approved for each permission, and each approved member's sign-in link." })]);
+    // The public form members use to ask for a sign-in link: open it, or copy its address to put on a website.
+    var formUrl = "get-access.php";
+    try { formUrl = new URL("get-access.php", window.location.href).href; } catch (e) { /* keep the relative address */ }
+    var formView = el("a", { class: "btn", href: formUrl, target: "_blank", rel: "noopener", style: "text-decoration:none" }, ["View the request form"]);
+    var formCopy = el("button", { class: "btn", type: "button" }, ["Copy form link"]);
+    formCopy.addEventListener("click", function () { try { navigator.clipboard.writeText(formUrl); formCopy.textContent = "Copied"; setTimeout(function () { formCopy.textContent = "Copy form link"; }, 1500); } catch (e) { window.prompt("Copy this address:", formUrl); } });
+    acBox.appendChild(el("div", { class: "toolbar" }, [el("strong", { text: "Access request form:" }), formView, formCopy,
+      el("span", { class: "hint", text: formUrl })]));
     if (state.dev.newLink) {
       // The one-time display of a link made with "Create link" (only its hash is stored, so it cannot be shown again).
       var nl = state.dev.newLink;
