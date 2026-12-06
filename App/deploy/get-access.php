@@ -67,9 +67,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$options = '';
-foreach ($permissions as $key => $label) {
-    $options .= '<option value="' . $h($key) . '">' . $h($label) . '</option>';
+// The five website permissions, as radio buttons (custom permissions added in Admin sign in nowhere, so they are not offered).
+// A previous choice (or ?permission=key in the address) stays selected.
+$chosen = (string)($_POST['permission'] ?? $_GET['permission'] ?? '');
+$radios = '';
+$i = 0;
+foreach (['website_login', 'carshow', 'sam', 'vettefest', 'all_sites'] as $key) {
+    if (!isset($permissions[$key])) continue;
+    $i++;
+    $radios .= '<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:6px 0;cursor:pointer">' .
+        '<input type="radio" name="permission" value="' . $h($key) . '"' . ($key === $chosen ? ' checked' : '') . ($i === 1 ? ' required' : '') . '> ' .
+        $h($permissions[$key]) . '</label>';
 }
 
 if ($result === 'sent') {
@@ -82,8 +90,7 @@ if ($result === 'sent') {
     $html = '';
     if ($errors) $html .= '<div class="errors">' . implode('', array_map(function ($e) use ($h) { return '<p style="margin:0">' . $h($e) . '</p>'; }, $errors)) . '</div>';
     $html .= '<form method="post">' .
-        '<div class="form-row"><label for="f-perm">What do you need access to?</label>' .
-        '<select id="f-perm" name="permission" required style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit">' . $options . '</select></div>' .
+        '<div class="form-row"><label>What do you need access to?</label>' . $radios . '</div>' .
         '<div class="form-row"><label for="f-email">Your email address</label>' .
         '<input type="email" id="f-email" name="email" required style="width:100%;padding:9px 10px;border:1px solid #e3e6ea;border-radius:7px;font-size:14px;font-family:inherit"></div>' .
         '<button type="submit" class="btn">Request access</button></form>';
