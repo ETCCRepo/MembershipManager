@@ -2046,6 +2046,7 @@ function membership_waiver_read() {
         'everyHours' => ($hours >= 1 && $hours <= 23) ? $hours : 0, // 0 = every N days at a time instead
         'readFrom' => filter_var((string)($d['readFrom'] ?? ''), FILTER_VALIDATE_EMAIL) ? (string)$d['readFrom'] : MEMBERSHIP_WAIVER_MAILBOX,
         'folder' => membership_waiver_folder_ok($d['folder'] ?? '') ? (string)$d['folder'] : MEMBERSHIP_WAIVER_FOLDER,
+        'onlyWhenFound' => !empty($d['onlyWhenFound']), // email results only for runs that found a waiver email to process
         'enabled' => !empty($d['enabled']),
         'everyDays' => ($every >= 1 && $every <= 30) ? $every : 1,
         'time' => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time) ? $time : '07:00',
@@ -2075,7 +2076,7 @@ function membership_waiver_update($fn) {
 }
 
 // Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
-function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null) {
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null, $onlyWhenFound = null) {
     if ($everyHours !== null && ((int)$everyHours < 0 || (int)$everyHours > 23)) return 'Choose how often to run: every 1 to 23 hours, or use days.';
     $everyHours = $everyHours === null ? null : (int)$everyHours;
     if ($everyHours) $everyDays = max(1, min(30, (int)$everyDays ?: 1)); // the days setting is kept but not used
@@ -2094,8 +2095,9 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     foreach (preg_split('/[\s,;]+/', (string)$recipients, -1, PREG_SPLIT_NO_EMPTY) as $e) { if (!filter_var($e, FILTER_VALIDATE_EMAIL)) $bad[] = $e; }
     if ($bad) return 'These are not valid email addresses: ' . implode(', ', array_slice($bad, 0, 5)) . '.';
     $list = membership_dashmail_recipient_list($recipients);
-    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder, $everyHours) {
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $list, $startDate, $endDate, $readFrom, $folder, $everyHours, $onlyWhenFound) {
         if ($everyHours !== null) $d['everyHours'] = $everyHours;
+        if ($onlyWhenFound !== null) $d['onlyWhenFound'] = (bool)$onlyWhenFound;
         if ($readFrom !== null) $d['readFrom'] = strtolower($readFrom);
         if ($folder !== null) $d['folder'] = $folder;
         $d['enabled'] = (bool)$enabled; $d['everyDays'] = $everyDays; $d['time'] = $time;
@@ -2275,7 +2277,10 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         else { $ok = false; $message .= ' The notice email could not be sent (check the Email log); it will be tried again.'; }
     }
     $message = mb_substr(trim($message), 0, 500);
-    membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, membership_waiver_names_text($emailList));
+    // With "only when a waiver email is found" on, a successful run that found none sends no result email. A failed run still
+    // does (per the result email setting), because a failure is worth knowing about even when nothing was found.
+    $quiet = $set['onlyWhenFound'] && $ok && $emails === 0;
+    if (!$quiet) membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, membership_waiver_names_text($emailList));
     $counts = ['account' => $set['readFrom'], 'emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $pending, $message, $counts) {
         $trigger = (string)($d['claimedTrigger'] ?? 'manual');
@@ -2299,7 +2304,7 @@ function membership_waiver_public() {
     $list = membership_dashmail_recipient_list($s['recipients']);
     $ended = membership_dashmail_ended($s, time());
     return [
-        'settings' => ['everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
+        'settings' => ['onlyWhenFound' => $s['onlyWhenFound'], 'everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate'], 'recipients' => implode("\n", $list)],
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
         'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_waiver_next_due($s)) : null,
         'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'], 'unnotified' => $s['unnotified'],

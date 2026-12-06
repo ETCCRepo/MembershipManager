@@ -2404,9 +2404,12 @@
       box.appendChild(el("div", { class: "toolbar" }, [el("label", { class: "ctl" }, ["Start date (optional) ", start]), el("label", { class: "ctl" }, ["End date (optional; blank = keep running) ", end])]));
       box.appendChild(el("label", { class: "ctl stack" }, ["Email a notice of new waivers to (admin addresses)", to]));
       box.appendChild(el("div", { class: "hint", text: "The notice gives only the number of new waivers: no names or files. Up to 25 plain addresses; leave blank for no email." }));
+      var onlyFound = el("input", { type: "checkbox" }); onlyFound.checked = !!ws.onlyWhenFound;
+      box.appendChild(el("label", { class: "ctl" }, [onlyFound, " Only send emails when an insurance waiver email is found to process"]));
+      box.appendChild(el("div", { class: "hint", text: "When ticked, a run that finds no waiver email sends no result email and no notice. A run that fails still sends its result email if one is set below, so a problem is not hidden." }));
       var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
       save.addEventListener("click", function () {
-        call("waiver_save", { readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
+        call("waiver_save", { onlyWhenFound: onlyFound.checked, readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value, recipients: to.value }, save, "Insurance waivers settings saved.");
       });
       var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
       run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });
