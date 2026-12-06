@@ -369,8 +369,8 @@ function membership_login_success($via = 'password') {
 // and stored in data/permission-defs.json as [{key, label}].
 // Four built-in permissions, one per club website. A personal link made under a permission signs the member in to THAT
 // website only (website_login = this Membership Manager; the key is unchanged from when it was called "Website Login").
-const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Membership Manager', 'carshow' => 'Car Show',
-    'sam' => 'Silent Auction Manager (SAM)', 'vettefest' => 'Vette Fest', 'all_sites' => 'All Websites'];
+const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Membership Manager', 'carshow' => 'Car Show Manager',
+    'sam' => 'Silent Auction Manager (SAM)', 'vettefest' => 'Vette Fest Manager', 'all_sites' => 'All Websites'];
 // 'all_sites' is the fifth: one link that works for all four websites (see membership_access_check).
 const MEMBERSHIP_ALL_SITE_KEYS = ['website_login', 'carshow', 'sam', 'vettefest'];
 
