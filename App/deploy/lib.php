@@ -370,13 +370,35 @@ function membership_login_success($via = 'password') {
 // Four built-in permissions, one per club website. A personal link made under a permission signs the member in to THAT
 // website only (website_login = this Membership Manager; the key is unchanged from when it was called "Website Login").
 const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Membership Manager', 'carshow' => 'Car Show',
-    'sam' => 'Silent Auction Manager (SAM)', 'vettefest' => 'Vette Fest'];
+    'sam' => 'Silent Auction Manager (SAM)', 'vettefest' => 'Vette Fest', 'all_sites' => 'All Websites'];
+// 'all_sites' is the fifth: one link that works for all four websites (see membership_access_check).
+const MEMBERSHIP_ALL_SITE_KEYS = ['website_login', 'carshow', 'sam', 'vettefest'];
 
 // Where each permission's link opens. The other sites verify the link with sso-verify.php and give a READ-ONLY session.
 const MEMBERSHIP_PERMISSION_SITES = ['carshow' => 'https://etccapps.com/apps/carshow/', 'sam' => 'https://etccapps.com/apps/sam/',
     'vettefest' => 'https://etccapps.com/apps/vettefest/'];
 
 // The address a member's personal link starts from (this site for Membership Manager and for any custom permission).
+// Every address a link made under $key opens, as [label => address]: one for a single site, all four for All Websites.
+function membership_permission_site_urls($key) {
+    $perms = membership_permissions();
+    if ($key === 'all_sites') {
+        $out = [];
+        foreach (MEMBERSHIP_ALL_SITE_KEYS as $k) $out[$perms[$k] ?? $k] = membership_permission_site_url($k);
+        return $out;
+    }
+    return [($perms[$key] ?? $key) => membership_permission_site_url($key)];
+}
+
+// The lines of an email that tell a member where to use their link.
+function membership_link_text($key, $token) {
+    $urls = membership_permission_site_urls($key);
+    if (count($urls) === 1) return reset($urls) . '?access=' . $token;
+    $lines = [];
+    foreach ($urls as $label => $url) $lines[] = $label . ":\n" . $url . '?access=' . $token;
+    return implode("\n\n", $lines);
+}
+
 function membership_permission_site_url($key) {
     return MEMBERSHIP_PERMISSION_SITES[$key] ?? membership_reset_base_url('');
 }
@@ -720,7 +742,8 @@ function membership_access_check($token, $site = 'website_login') {
         foreach ($rows as &$r) {
             if (!empty($r['revoked']) || !hash_equals($r['hash'], $want)) continue;
             $own = ($r['permission'] ?? null);
-            if (($own === null || $own === '') ? $site !== 'website_login' : $own !== $site) continue; // a link works only for its own website
+            // A link works only for its own website; an All Websites link works for each of the four.
+            if ($own === 'all_sites' ? !in_array($site, MEMBERSHIP_ALL_SITE_KEYS, true) : (($own === null || $own === '') ? $site !== 'website_login' : $own !== $site)) continue;
             $r['lastUsedAt'] = gmdate('c');
             $r['useCount'] = (int)($r['useCount'] ?? 0) + 1;
             membership_write_json($file, $rows);

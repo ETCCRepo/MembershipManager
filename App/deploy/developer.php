@@ -274,7 +274,7 @@ if ($action === 'access_create') {
         if ($label === '') dev_out(422, ['ok' => false, 'error' => 'That member is not on the roster.']);
         $token = membership_access_create($label, $mn, $pk);
         if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create the link. Nothing was changed.']);
-        dev_out(200, array_merge(dev_status(), ['accessUrl' => membership_permission_site_url($pk) . '?access=' . $token, 'accessLabel' => $label,
+        dev_out(200, array_merge(dev_status(), ['accessUrl' => membership_link_text($pk, $token), 'accessUrls' => array_map(function ($u) use ($token) { return $u . '?access=' . $token; }, membership_permission_site_urls($pk)), 'accessLabel' => $label,
             'message' => 'New link for ' . $label . ' — copy it now; it will not be shown again.']));
     }
     dev_out(422, ['ok' => false, 'error' => 'Links are created from the member row in Access Control; they cannot be made by name.']);
@@ -311,7 +311,7 @@ if ($action === 'access_resend') {
     if ($token === false) dev_out(500, ['ok' => false, 'error' => 'Could not create a new link. Nothing was sent.']);
     $what = $perms[$row['permission']];
     $text = "A new sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
-        "Use it here:\n" . membership_permission_site_url($row['permission']) . '?access=' . $token . "\n\n" .
+        "Use it here:\n" . membership_link_text($row['permission'], $token) . "\n\n" .
         "This link signs you in without a password and keeps working on this device until it is revoked. " .
         "If you didn't expect this, you can ignore this email.";
     if (membership_send_mail($email, 'ETCC — your ' . $what . ' link', $text) !== true) {

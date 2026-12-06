@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($token === false) {
                         $errors[] = 'Could not create a sign-in link right now — please try again in a moment.';
                     } else {
-                        $url = membership_permission_site_url($permission) . '?access=' . $token;
+                        $url = membership_link_text($permission, $token);
                         $what = $permissions[$permission];
                         $body = "A sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
                             "Use it here:\n" . $url . "\n\n" .

@@ -1927,14 +1927,20 @@
     if (state.dev.newLink) {
       // The one-time display of a link made with "Create link" (only its hash is stored, so it cannot be shown again).
       var nl = state.dev.newLink;
-      var urlInput = el("input", { type: "text", readonly: "readonly", value: nl.url, "aria-label": "New access link", style: "width:100%;font-family:monospace" });
-      urlInput.addEventListener("focus", function () { urlInput.select(); });
-      var copy = el("button", { class: "btn", type: "button" }, ["Copy"]);
-      copy.addEventListener("click", function () { try { navigator.clipboard.writeText(nl.url); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
       var doneBtn = el("button", { class: "btn", type: "button" }, ["Done"]);
       doneBtn.addEventListener("click", function () { state.dev.newLink = null; renderViews(); });
       acBox.appendChild(el("div", { class: "success", text: "Link created for " + nl.label + " — copy it now; it will not be shown again." }));
-      acBox.appendChild(el("div", { class: "toolbar" }, [urlInput, copy, doneBtn]));
+      // One address per website the link opens (an All Websites link has four).
+      var linkRows = nl.urls && Object.keys(nl.urls).length ? Object.keys(nl.urls).map(function (k) { return [k, nl.urls[k]]; }) : [["", nl.url]];
+      linkRows.forEach(function (row, i) {
+        var urlInput = el("input", { type: "text", readonly: "readonly", value: row[1], "aria-label": "New access link" + (row[0] ? " for " + row[0] : ""), style: "width:100%;font-family:monospace" });
+        urlInput.addEventListener("focus", function () { urlInput.select(); });
+        var copy = el("button", { class: "btn", type: "button" }, ["Copy"]);
+        copy.addEventListener("click", function () { try { navigator.clipboard.writeText(row[1]); copy.textContent = "Copied"; } catch (e) { urlInput.select(); } });
+        var parts = (row[0] ? [el("strong", { text: row[0] + ":", style: "min-width:230px" })] : []).concat([urlInput, copy]);
+        if (i === linkRows.length - 1) parts.push(doneBtn);
+        acBox.appendChild(el("div", { class: "toolbar" }, parts));
+      });
     }
 
     // Permissions: a general, extensible list of grantable capabilities (today just "Website login"). Each has
@@ -2014,7 +2020,7 @@
             createBtn.disabled = true;
             devApi("access_create", ident).then(function (j) {
               createBtn.disabled = false;
-              if (j && j.ok) { state.dev.newLink = { url: j.accessUrl, label: j.accessLabel }; applyDev(j, false); window.scrollTo(0, 0); }
+              if (j && j.ok) { state.dev.newLink = { url: j.accessUrl, urls: j.accessUrls, label: j.accessLabel }; applyDev(j, false); window.scrollTo(0, 0); }
               else window.alert((j && j.error) || "Could not create the link.");
             }).catch(function () { createBtn.disabled = false; window.alert("Could not reach the server. Nothing was changed."); });
           });
