@@ -319,6 +319,7 @@ if ($action === 'access_resend') {
         dev_out(500, ['ok' => false, 'error' => 'The email could not be sent.']);
     }
     membership_access_request_record($email, $row['permission']);
+    membership_access_log($row['permission'], $name, 'Admin (to ' . $email . ')', 'Link emailed');
     dev_out(200, array_merge(dev_status(), ['message' => 'A new link was emailed to ' . $email . '.']));
 }
 

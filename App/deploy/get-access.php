@@ -56,6 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             "If you didn't request this, you can ignore this email — nothing happens unless someone opens the link.";
                         if (membership_send_mail($email, 'ETCC — your ' . $what . ' link', $body) === true) {
                             membership_access_request_record($email, $permission);
+                            membership_access_log($permission, $name, 'Request form (to ' . $email . ')', 'Link emailed');
                             $result = 'sent';
                         } else {
                             $errors[] = 'Could not send the email right now — please try again in a moment.';

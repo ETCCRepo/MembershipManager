@@ -351,22 +351,22 @@ function membership_site_version() {
 // site can see: Membership Manager sign-ins (password or personal link) and personal-link sign-ins on Car Show, SAM and
 // Vette Fest (those sites ask sso-verify.php). Newest first, capped at 2000 rows (data/access-log.json). The other
 // sites' rechecks (every ~10 minutes) look the same as sign-ins here, so the same person + site is logged at most once
-// per 30 minutes. Sign-ins to the other sites with their shared password are not visible to this site.
+// per 30 minutes. Link created / emailed / revoked / deleted events are always recorded (event column). Sign-ins to the other sites with their shared password are not visible to this site.
 function membership_access_log_file() { return membership_data_dir() . '/access-log.json'; }
 
-function membership_access_log($site, $who, $how) {
+function membership_access_log($site, $who, $how, $event = 'Link used') {
     $file = membership_access_log_file();
     $labels = membership_permissions();
     $name = $labels[$site] ?? $site;
-    membership_with_lock($file, function () use ($file, $site, $name, $who, $how) {
+    membership_with_lock($file, function () use ($file, $site, $name, $who, $how, $event) {
         $rows = membership_read_json($file, []);
         if (!is_array($rows)) $rows = [];
         $now = time();
-        foreach ($rows as $r) {
+        if ($event === 'Link used') foreach ($rows as $r) {
             if (($now - (int)strtotime($r['at'] ?? '1970-01-01')) > 1800) break;
             if (($r['site'] ?? '') === $site && ($r['who'] ?? '') === $who) return;
         }
-        array_unshift($rows, ['at' => gmdate('c'), 'site' => $site, 'siteName' => $name, 'who' => $who, 'how' => $how]);
+        array_unshift($rows, ['at' => gmdate('c'), 'site' => $site, 'siteName' => $name, 'who' => $who, 'how' => $how, 'event' => $event]);
         membership_write_json($file, array_slice($rows, 0, 2000));
     });
 }
@@ -650,6 +650,7 @@ function membership_access_create($label, $memberNumber = null, $permission = nu
             'createdAt' => gmdate('c'), 'lastUsedAt' => null, 'useCount' => 0, 'revoked' => false];
         return membership_write_json($file, $rows);
     });
+    if ($ok) membership_access_log($permission ?: 'website_login', $label, 'Admin or request form', 'Link created');
     return $ok ? $token : false;
 }
 
@@ -657,7 +658,8 @@ function membership_access_create($label, $memberNumber = null, $permission = nu
 function membership_access_revoke_for_member($memberNumber, $permission) {
     $memberNumber = (string)$memberNumber;
     $file = membership_access_file();
-    return membership_with_lock($file, function () use ($file, $memberNumber, $permission) {
+    $hit = [];
+    $res = membership_with_lock($file, function () use ($file, $memberNumber, $permission, &$hit) {
         $rows = membership_access_read();
         $changed = false;
         foreach ($rows as &$r) {
@@ -665,10 +667,13 @@ function membership_access_revoke_for_member($memberNumber, $permission) {
                 $r['revoked'] = true;
                 $r['revokedAt'] = gmdate('c');
                 $changed = true;
+                $hit[] = (string)($r['label'] ?? '');
             }
         }
         return $changed ? (membership_write_json($file, $rows) ? true : false) : true; // nothing to revoke is not an error
     });
+    foreach ($hit as $who) membership_access_log($permission ?: 'website_login', $who, 'Admin', 'Link revoked');
+    return $res;
 }
 
 // ---- The long-lived "remembered browser" cookie: set once an access link (admin-created or self-issued) has
@@ -725,37 +730,47 @@ function membership_access_cookie_clear() {
 
 function membership_access_revoke($id) {
     $file = membership_access_file();
-    return membership_with_lock($file, function () use ($file, $id) {
+    $hit = null;
+    $res = membership_with_lock($file, function () use ($file, $id, &$hit) {
         $rows = membership_access_read();
         $found = false;
-        foreach ($rows as &$r) { if ($r['id'] === $id) { $r['revoked'] = true; $found = true; } }
+        foreach ($rows as &$r) { if ($r['id'] === $id) { $r['revoked'] = true; $found = true; $hit = $r; } }
         return $found ? (membership_write_json($file, $rows) ? true : false) : false;
     });
+    if ($hit) membership_access_log($hit['permission'] ?? 'website_login', (string)($hit['label'] ?? ''), 'Admin', 'Link revoked');
+    return $res;
 }
 
 // Removes the link's row entirely (it stops working, and disappears from the list).
 function membership_access_delete($id) {
     $file = membership_access_file();
-    return membership_with_lock($file, function () use ($file, $id) {
+    $gone = [];
+    $res = membership_with_lock($file, function () use ($file, $id, &$gone) {
         $rows = membership_access_read();
-        $kept = array_values(array_filter($rows, function ($r) use ($id) { return ($r['id'] ?? '') !== $id; }));
+        $kept = array_values(array_filter($rows, function ($r) use ($id, &$gone) { if (($r['id'] ?? '') === $id) { $gone[] = $r; return false; } return true; }));
         if (count($kept) === count($rows)) return false;
         return membership_write_json($file, $kept) ? true : false;
     });
+    foreach ($gone as $r) membership_access_log($r['permission'] ?? 'website_login', (string)($r['label'] ?? ''), 'Admin', 'Link deleted');
+    return $res;
 }
 
 // Removes every link row issued for one member + permission (used by the combined Access Control table).
 function membership_access_delete_for_member($memberNumber, $permission) {
     $memberNumber = (string)$memberNumber;
     $file = membership_access_file();
-    return membership_with_lock($file, function () use ($file, $memberNumber, $permission) {
+    $gone = [];
+    $res = membership_with_lock($file, function () use ($file, $memberNumber, $permission, &$gone) {
         $rows = membership_access_read();
-        $kept = array_values(array_filter($rows, function ($r) use ($memberNumber, $permission) {
-            return !(($r['memberNumber'] ?? null) === $memberNumber && ($r['permission'] ?? null) === $permission);
+        $kept = array_values(array_filter($rows, function ($r) use ($memberNumber, $permission, &$gone) {
+            if (($r['memberNumber'] ?? null) === $memberNumber && ($r['permission'] ?? null) === $permission) { $gone[] = $r; return false; }
+            return true;
         }));
         if (count($kept) === count($rows)) return true;
         return membership_write_json($file, $kept) ? true : false;
     });
+    foreach ($gone as $r) membership_access_log($permission ?: 'website_login', (string)($r['label'] ?? ''), 'Admin', 'Link deleted');
+    return $res;
 }
 
 // Checks a token from the URL. Returns the matching row's label on success (and records the use), else false.
