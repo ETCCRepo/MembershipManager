@@ -87,6 +87,7 @@ try {
   Write-Step "6 of 6: scheduled task"
   if (-not (Invoke-Script "install-scheduled-task.ps1")) { throw "The scheduled task could not be registered (see the message above)." }
   Start-ScheduledTask -TaskName "membership-sync-members"
+  Invoke-Script "register-waiver-link.ps1" | Out-Null # waiver PDF links in the website open here
 
   Write-Host ""
   Write-Host "Done. This PC now runs the sync and the emails. Keep it on, awake and signed in as $env:USERNAME." -ForegroundColor Green

@@ -28,7 +28,7 @@ foreach (membership_waiver_read()['history'] as $h) {
         $h2 = function ($t) { return htmlspecialchars((string)$t, ENT_QUOTES); };
         $html = '<p><b>Date:</b> ' . $h2($e['date'] ?? '') . '<br><b>From:</b> ' . $h2($e['from'] ?? '') . '<br><b>Subject:</b> ' . $h2($e['subject'] ?? '') . '</p>';
         $links = '';
-        foreach ($e['files'] ?? [] as $pf) $links .= '<li>' . $h2($pf) . '</li>';
+        foreach ($e['files'] ?? [] as $pf) $links .= '<li><a href="etccwaiver://open?f=' . rawurlencode((string)$pf) . '">' . $h2($pf) . '</a></li>';
         $html .= '<p><b>PDFs</b> (saved in the insurance waiver folder on the club computer, not on this website):</p>' . ($links !== '' ? '<ul>' . $links . '</ul>' : '<p>none recorded</p>');
         $html .= '<pre style="white-space:pre-wrap;background:#f6f7f9;border:1px solid #e3e6ea;border-radius:7px;padding:12px">' . $h2($e['body'] ?? '') . '</pre>';
         wv_page('Waiver email', $html);

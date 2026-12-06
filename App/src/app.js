@@ -2487,13 +2487,23 @@
               mailCell.appendChild(block);
             });
             if (!mails.length && (r.emailDates || []).length) mailCell.appendChild(el("div", { text: r.emailDates.map(localTime).join("; ") }));
+            // A waiver still waiting to be matched to a member is a link that opens the saved PDF on the club computer.
+            var waiverNamesCell = function (names) {
+              var td = el("td", {});
+              if (!names.length) { td.textContent = "—"; return td; }
+              names.forEach(function (nm) {
+                var pdf = /^waiting: (.+\.pdf)$/i.exec(nm);
+                td.appendChild(pdf ? el("div", {}, ["waiting: ", el("a", { href: "etccwaiver://open?f=" + encodeURIComponent(pdf[1]), title: "Opens the saved PDF on the club computer", text: pdf[1] })]) : el("div", { text: nm }));
+              });
+              return td;
+            };
             var members = mails.reduce(function (all, m) { return all.concat(m.members || []); }, []);
             var fix = L.jobFix(r.ok, r.message);
             var details = el("td", {}, [el("div", { text: r.message || "" })]);
             if (fix) details.appendChild(el("div", { style: "margin-top:6px" }, [el("b", { text: "How to correct: " }), fix]));
             var text = function (t) { return el("td", { text: t }); };
             return el("tr", {}, [el("td", {}, [el("div", { text: localTime(r.at) }), el("div", { class: "hint", text: r.trigger === "scheduled" ? "Automatic" : "Run now" })]),
-              text(result), mailCell, text(members.join("\n") || "—"), text(n(r.added)), details, deleteRunCell("waivers", r)]);
+              text(result), mailCell, waiverNamesCell(members), text(n(r.added)), details, deleteRunCell("waivers", r)]);
           }))
         ])), "waivers-history")]));
       }

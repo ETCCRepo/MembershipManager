@@ -18,6 +18,7 @@ try {
   } else {
     Write-Host "There is no scheduled task '$TaskName' on this PC."
   }
+  if (Test-Path "HKCU:SoftwareClassesetccwaiver") { Remove-Item "HKCU:SoftwareClassesetccwaiver" -Recurse -Force; Write-Host "Removed the waiver PDF link handler." }
   if ([Environment]::GetEnvironmentVariable("MEMBERSHIP_SYNC_TOKEN", "User")) {
     if ((Read-Host "Also delete the sync token saved on this PC? (y/N)") -eq "y") {
       [Environment]::SetEnvironmentVariable("MEMBERSHIP_SYNC_TOKEN", $null, "User")

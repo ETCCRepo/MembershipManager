@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-12-06 (end of session) — waiver job rework: folders to scan, text/trusted-sender matching, one merged result email, report retry, run purge setting (live v2026.12.06.12.18)
+**Last updated:** 2026-12-06 (end of session) — waiver job rework, run purge setting, waiver PDF hotlinks (live v2026.12.06.14.37)
 
 ## What this is
 
@@ -31,6 +31,7 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - **Reliability:** `sync-members.js` posts with `Connection: close` and retries once (the blocking waiver download left a stale socket, so results were lost as "never reported a result"). The PC log now records OneDrive problem lines.
 - **Purge setting:** "Delete recent runs older than N days" (`purgeDays`, `membership_history_purge` in `lib-extra.php`, applied in `membership_waiver_read`; 0 = keep all). Waivers card only; value is returned in `membership_waiver_public` settings.
 - **Admin outage:** leftover `count($list)` in `membership_waiver_public()` was a fatal; fixed. `npm test` does not run PHP, so run changed PHP in a scratch copy before deploying.
+- **Waiver PDF hotlinks (live v2026.12.06.14.37):** in Admin -> Insurance waivers, a "waiting: <file>.pdf" entry (Members with waivers column) and the PDF list on `waiver-view.php` link to `etccwaiver://open?f=<file name>`. The club PC opens the saved PDF through a per-user Windows protocol handler: `sync/register-waiver-link.ps1` (HKCU, `-Uninstall` removes) runs `sync/waiver-open.ps1`, which accepts only a plain .pdf name in the waiver folder. PDFs are still never uploaded. `setup-pc.ps1` registers it, `remove-pc.ps1` removes it, both scripts are in `PC_FILES`. **Not registered on the club PC yet** (the registry write was blocked in-session): run `register-waiver-link.ps1` once there. Links work only on that PC; matched-member names stay plain text (no file-to-member mapping stored).
 - **Open:** Robert Sages' OneDrive folder ("2027") needs sign-in (OneDrive says "you cannot access this document"); ask him to re-share as Anyone with the link, or send PDFs. His address `SagesRG713@outlook.com` must be on the trusted list. Real-Gmail text matching and the Run-on-another-PC files are untested end to end. Push uses the ETCCRepo token via `gh auth token --user ETCCRepo` (stored BWERepo login gets 403); ask the owner each time.
 
 ### 2026-12-06 (later) — All Websites permission, request form, access history, waiver email links (live v2026.12.06.09.35, checkpoint `c505dee`; all pushed)
