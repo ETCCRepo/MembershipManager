@@ -34,7 +34,7 @@ function emailOutcome(stdout) {
   const emailDates = (text.match(/^found: .*$/gm) || []).map((l) => l.slice(7).trim()).filter((d) => /^\d{4}-\d\d-\d\dT/.test(d)).slice(0, 50);
   const emailList = [];
   for (const line of text.match(/^email: .*$/gm) || []) {
-    try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [], body: String(e.body || "").slice(0, 4000), attachments: Array.isArray(e.attachments) ? e.attachments.map(String).slice(0, 20) : [] }); }
+    try { const e = JSON.parse(line.slice(7)); if (emailList.length < 50) emailList.push({ date: String(e.date || ""), from: String(e.from || ""), subject: String(e.subject || ""), messageId: String(e.messageId || ""), members: Array.isArray(e.members) ? e.members.map(String).slice(0, 20) : [], body: String(e.body || "").slice(0, 4000), attachments: Array.isArray(e.attachments) ? e.attachments.map(String).slice(0, 20) : [], files: Array.isArray(e.files) ? e.files.map(String).slice(0, 20) : [], profiles: e.profiles && typeof e.profiles === "object" ? Object.fromEntries(Object.entries(e.profiles).slice(0, 20).map(([k, v]) => [String(k), String(v)])) : {} }); }
     catch (err) { /* a cut-off line */ }
   }
   return { emailDates, emailList, filed: num(/^(\d+) email\(s\) filed in the folder\./m), noPdf: num(/^(\d+) filed email\(s\) had no waiver PDF\./m), kept: num(/^(\d+) email\(s\) left in the Inbox\./m) };
@@ -68,7 +68,7 @@ function runWaiverDownload(opts = {}) {
     { encoding: "utf8", timeout: TIMEOUT, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, env, { PYTHONIOENCODING: "utf-8" }) });
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }
-  return Object.assign(parseWaiverRun(run), { emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
+  return Object.assign(parseWaiverRun(run), { dir: out, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
 }
 
 module.exports = { parseWaiverRun, runWaiverDownload, manifestCounts, emailsFound, emailOutcome };

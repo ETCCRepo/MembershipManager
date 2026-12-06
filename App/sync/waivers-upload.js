@@ -136,7 +136,7 @@ async function verify(context, page, memberId, src) {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
   for (const entry of Object.values(manifest.files)) {
     const mine = jobs.filter((j) => j.file === entry.file);
-    if (mine.length) entry.upload = mine.map((j) => ({ number: j.number, name: j.name, verified: !!j.verified, error: j.error || null, checkedAt: new Date().toISOString() }));
+    if (mine.length) entry.upload = mine.map((j) => ({ number: j.number, name: j.name, memberId: j.memberId ? String(j.memberId) : null, verified: !!j.verified, error: j.error || null, checkedAt: new Date().toISOString() }));
   }
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 

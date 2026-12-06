@@ -82,6 +82,15 @@ if (($body['status'] ?? '') === 'waiverEmails') {
     sync_out(200, ['ok' => true, 'filled' => membership_waiver_backfill($body['emailList'] ?? [])]);
 }
 
+// A waiver PDF from the club computer, kept in the private data folder so the result email can link to it (waiver-view.php).
+if (($body['status'] ?? '') === 'waiverFile') {
+    $f = membership_waiver_pdf_name((string)($body['file'] ?? ''));
+    $pdf = base64_decode((string)($body['data'] ?? ''), true);
+    if ($f === '' || $pdf === false || strncmp($pdf, '%PDF', 4) !== 0 || strlen($pdf) > 14 * 1024 * 1024) sync_out(422, ['ok' => false, 'error' => 'That is not a usable PDF.']);
+    $dir = membership_data_dir('waiver-pdfs');
+    sync_out(file_put_contents($dir . '/' . $f, $pdf) === strlen($pdf) ? 200 : 500, ['ok' => true]);
+}
+
 // Insurance waiver job: how the download on the club computer went (a count, never names).
 if (($body['status'] ?? '') === 'waivers') {
     @include __DIR__ . '/secrets.php';

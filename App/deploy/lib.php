@@ -1,3 +1,29 @@
+function membership_waiver_names_text($emailList) {
+    if (!$emailList) return '';
+    $members = []; $waiting = []; $links = [];
+    $base = membership_reset_base_url('waiver-view.php');
+    $ce = 'https://www.etccwebsite.com/content.aspx?page_id=511&club_id=313652&mm=s&actr=3&member_id=';
+    foreach ($emailList as $e) {
+        foreach ($e['members'] ?? [] as $n) {
+            if (strpos($n, 'waiting: ') === 0) { $f = substr($n, 9); $waiting[$f] = $base . '?f=' . rawurlencode($f); }
+            else $members[$n] = isset($e['profiles'][$n]) ? $ce . $e['profiles'][$n] : '';
+        }
+    }
+    $text = "\nMembers who had a waiver (" . count($members) . "):\n";
+    if (!$members) $text .= "  none\n";
+    foreach ($members as $n => $u) $text .= '  ' . $n . ($u !== '' ? "\n    ClubExpress profile: " . $u : '') . "\n";
+    if ($waiting) {
+        $text .= "\nForms not yet added to a member (" . count($waiting) . "):\n";
+        foreach ($waiting as $f => $u) $text .= '  ' . $f . "\n    " . $u . "\n";
+    }
+    $text .= "\nWaiver emails (" . count($emailList) . ") - sign in to Membership Manager Admin first; the links need it:\n";
+    foreach ($emailList as $e) {
+        $text .= '  ' . ($e['subject'] !== '' ? $e['subject'] : '(no subject)') . "\n    View the email: " . $base . '?e=' . membership_waiver_email_id($e) . "\n";
+        foreach ($e['files'] ?? [] as $f) $text .= '    PDF ' . $f . ': ' . $base . '?f=' . rawurlencode($f) . "\n";
+    }
+    return $text;
+}
+
 <?php
 // Shared helpers for index.php, members-import.php and member-import-history.php.
 // Same patterns as the CarShow app's lib.php: lock-guarded JSON read/write and
@@ -345,35 +371,6 @@ function membership_auth_update($changes) {
 function membership_site_version() {
     $a = membership_auth_read();
     return (int)($a['siteVersion'] ?? 0);
-}
-
-// ---- Website access history (Admin -> Access Control): one row per sign-in to any of the club's websites that this
-// site can see: Membership Manager sign-ins (password or personal link) and personal-link sign-ins on Car Show, SAM and
-// Vette Fest (those sites ask sso-verify.php). Newest first, capped at 2000 rows (data/access-log.json). The other
-// sites' rechecks (every ~10 minutes) look the same as sign-ins here, so the same person + site is logged at most once
-// per 30 minutes. Link created / emailed / revoked / deleted events are always recorded (event column). Sign-ins to the other sites with their shared password are not visible to this site.
-function membership_access_log_file() { return membership_data_dir() . '/access-log.json'; }
-
-function membership_access_log($site, $who, $how, $event = 'Link used') {
-    $file = membership_access_log_file();
-    $labels = membership_permissions();
-    $name = $labels[$site] ?? $site;
-    membership_with_lock($file, function () use ($file, $site, $name, $who, $how, $event) {
-        $rows = membership_read_json($file, []);
-        if (!is_array($rows)) $rows = [];
-        $now = time();
-        if ($event === 'Link used') foreach ($rows as $r) {
-            if (($now - (int)strtotime($r['at'] ?? '1970-01-01')) > 1800) break;
-            if (($r['site'] ?? '') === $site && ($r['who'] ?? '') === $who) return;
-        }
-        array_unshift($rows, ['at' => gmdate('c'), 'site' => $site, 'siteName' => $name, 'who' => $who, 'how' => $how, 'event' => $event]);
-        membership_write_json($file, array_slice($rows, 0, 2000));
-    });
-}
-
-function membership_access_log_list() {
-    $rows = membership_read_json(membership_access_log_file(), []);
-    return is_array($rows) ? $rows : [];
 }
 
 function membership_login_success($via = 'password') {
@@ -2300,21 +2297,6 @@ function membership_waiver_backfill($list) {
     return $filled;
 }
 
-// The result email's list of who had a waiver among the emails found: members whose form is on their profile, and forms
-// not yet matched to a member (listed by file name).
-function membership_waiver_names_text($emailList) {
-    if (!$emailList) return '';
-    $members = []; $waiting = [];
-    foreach ($emailList as $e) {
-        foreach ($e['members'] ?? [] as $n) {
-            if (strpos($n, 'waiting: ') === 0) $waiting[substr($n, 9)] = true; else $members[$n] = true;
-        }
-    }
-    $text = "\nMembers who had a waiver (" . count($members) . "):\n" . ($members ? '  ' . implode("\n  ", array_keys($members)) : '  none') . "\n";
-    if ($waiting) $text .= "\nForms not yet added to a member (" . count($waiting) . "):\n  " . implode("\n  ", array_keys($waiting)) . "\n";
-    return $text;
-}
-
 // Records how the claimed run ended and sends the notice. $saved = new PDFs this run (some may be saved even when it
 // failed). A notice that could not be sent is carried over to the next run. Returns [ok, message].
 function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
@@ -2348,7 +2330,11 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
         $names = [];
         foreach (array_slice(is_array($e['members'] ?? null) ? $e['members'] : [], 0, 20) as $n) { $n = mb_substr(membership_clean_str($n), 0, 120); if ($n !== '') $names[] = $n; }
         list($text, $files) = membership_waiver_email_parts($e);
-        $emailList[] = ['body' => $text, 'attachments' => $files, 'members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
+        $pdfs = [];
+        foreach (array_slice(is_array($e['files'] ?? null) ? $e['files'] : [], 0, 20) as $f) { $f = membership_waiver_pdf_name($f); if ($f !== '') $pdfs[] = $f; }
+        $profs = [];
+        foreach (array_slice(is_array($e['profiles'] ?? null) ? $e['profiles'] : [], 0, 20, true) as $k => $v) { if (ctype_digit((string)$v)) $profs[mb_substr(membership_clean_str($k), 0, 150)] = (string)$v; }
+        $emailList[] = ['body' => $text, 'attachments' => $files, 'files' => $pdfs, 'profiles' => $profs, 'members' => $names, 'date' => $t !== false ? gmdate('c', $t) : '', 'from' => mb_substr(membership_clean_str($e['from'] ?? ''), 0, 200),
             'subject' => mb_substr(membership_clean_str($e['subject'] ?? ''), 0, 200), 'messageId' => preg_match('/^[^<>"\s]{3,250}$/', $mid) ? $mid : ''];
     }
     if ($filed !== null) $message .= ' Filed in the ' . $set['folder'] . ' folder: ' . $filed . '.';
@@ -2503,3 +2489,7 @@ function membership_job_history_delete($job, $at, $message) {
     }
     return $found;
 }
+
+// Website access history and the insurance waiver result-email helpers (kept in their own file: lib.php is near the size
+// the host's FTP stops accepting reliably).
+require_once __DIR__ . '/lib-extra.php';

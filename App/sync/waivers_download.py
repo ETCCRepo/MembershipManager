@@ -266,6 +266,22 @@ def waiver_members(manifest, digests):
     return out
 
 
+def waiver_links(manifest, digests):
+    """For the result email: the saved PDF file name of each form of one email, and the ClubExpress member id (found by the
+    upload step) of each member a form was added to, keyed by the same "Name (number)" text waiver_members gives."""
+    files, profiles = [], {}
+    for digest in digests:
+        entry = manifest["files"].get(digest)
+        if not entry:
+            continue
+        if entry.get("file") and entry["file"] not in files:
+            files.append(entry["file"])
+        for u in (entry.get("upload") or []):
+            if u.get("verified") and str(u.get("memberId", "")).isdigit():
+                profiles[f"{u.get('name', '')} ({u.get('number', '')})"] = str(u["memberId"])
+    return files, profiles
+
+
 def handle_message(raw, out, manifest, dry_run=False, file_away=None, fetch_link=onedrive_pdfs, problems=None, meta=None):
     """One email from the search: save its PDFs, keep a copy of the email, and (when file_away is given) move it into
     the Insurance Waivers folder. Returns (names saved, "other" | "filed" | "kept" | "file-failed", email date)."""
@@ -275,6 +291,7 @@ def handle_message(raw, out, manifest, dry_run=False, file_away=None, fetch_link
     if meta is not None:
         meta.update(info)
         meta["members"] = waiver_members(manifest, info.get("digests", []))
+        meta["files"], meta["profiles"] = waiver_links(manifest, info.get("digests", []))
     problems += mine
     if not info.get("waiver"):
         return saved, "other", ""
@@ -312,7 +329,8 @@ def process_all(imap, uids, out, manifest, dry_run, folder, fetch_link=onedrive_
             print("email: " + json.dumps({"date": date, "from": meta.get("sender", "")[:200], "subject": meta.get("subject", "")[:200],
                                           "messageId": meta.get("messageId", "")[:250],
                                           "members": [x[:120] for x in meta.get("members", [])[:20]],
-                                          "body": meta.get("body", ""), "attachments": meta.get("attachments", [])}))
+                                          "body": meta.get("body", ""), "attachments": meta.get("attachments", []),
+                                          "files": meta.get("files", [])[:20], "profiles": meta.get("profiles", {})}))
             outcome[what] = outcome.get(what, 0) + 1
             if what == "filed" and not meta.get("pdfs"):
                 no_pdf += 1
