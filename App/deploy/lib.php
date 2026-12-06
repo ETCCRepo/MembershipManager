@@ -1821,7 +1821,8 @@ function membership_dashmail_read($kind = 'dashboard') {
         'tokenHash' => (string)($d['tokenHash'] ?? ''),
         'tokenExpires' => (int)($d['tokenExpires'] ?? 0),
         'lastRun' => is_array($d['lastRun'] ?? null) ? $d['lastRun'] : null,
-        'history' => is_array($d['history'] ?? null) ? $d['history'] : [],
+        'purgeDays' => max(0, min(3650, (int)($d['purgeDays'] ?? 0))), // recent runs older than this many days are dropped (0 = keep all)
+        'history' => membership_history_purge(is_array($d['history'] ?? null) ? $d['history'] : [], (int)($d['purgeDays'] ?? 0)),
     ];
 }
 
@@ -2160,7 +2161,9 @@ function membership_waiver_update($fn) {
 }
 
 // Returns '' or an error message. Recipients are optional: with none, runs are only recorded.
-function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null, $onlyWhenFound = null, $scanFolders = null, $trustedSenders = null) {
+function membership_waiver_save($enabled, $everyDays, $time, $recipients, $startDate = '', $endDate = '', $readFrom = null, $folder = null, $everyHours = null, $onlyWhenFound = null, $scanFolders = null, $trustedSenders = null, $purgeDays = null) {
+    if ($purgeDays !== null && ((int)$purgeDays < 0 || (int)$purgeDays > 3650)) return 'Keep recent runs for 0 to 3650 days (0 = keep them all).';
+    $purgeDays = $purgeDays === null ? null : (int)$purgeDays;
     if ($trustedSenders !== null) {
         $given = array_values(array_filter(preg_split('/[\s,;]+/', (string)$trustedSenders, -1, PREG_SPLIT_NO_EMPTY), 'strlen'));
         foreach ($given as $t) { if (!membership_waiver_trust_ok(strtolower($t))) return 'Trusted senders must be email addresses or domains (for example a@example.org or example.org): ' . mb_substr($t, 0, 60) . ' is not.'; }
@@ -2188,7 +2191,8 @@ function membership_waiver_save($enabled, $everyDays, $time, $recipients, $start
     if ($everyDays < 1 || $everyDays > 30) return 'Choose how often to run: every 1 to 30 days.';
     if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $time)) return 'Choose a valid time of day.';
     // $recipients is ignored: results go out in the job result email (membership_waiver_migrate_notice_list moved the old list there).
-    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $startDate, $endDate, $readFrom, $folder, $everyHours, $onlyWhenFound, $scanFolders, $trustedSenders) {
+    $ok = membership_waiver_update(function ($d) use ($enabled, $everyDays, $time, $startDate, $endDate, $readFrom, $folder, $everyHours, $onlyWhenFound, $scanFolders, $trustedSenders, $purgeDays) {
+        if ($purgeDays !== null) $d['purgeDays'] = $purgeDays;
         if ($trustedSenders !== null) $d['trustedSenders'] = $trustedSenders;
         if ($scanFolders !== null) $d['scanFolders'] = $scanFolders;
         if ($everyHours !== null) $d['everyHours'] = $everyHours;
@@ -2391,7 +2395,7 @@ function membership_waiver_public() {
     $a = membership_auth_read();
     $ended = membership_dashmail_ended($s, time());
     return [
-        'settings' => ['onlyWhenFound' => $s['onlyWhenFound'], 'everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'scanFolders' => implode("\n", $s['scanFolders']), 'trustedSenders' => implode("\n", $s['trustedSenders']), 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate']],
+        'settings' => ['purgeDays' => $s['purgeDays'], 'onlyWhenFound' => $s['onlyWhenFound'], 'everyHours' => $s['everyHours'], 'readFrom' => $s['readFrom'], 'folder' => $s['folder'], 'scanFolders' => implode("\n", $s['scanFolders']), 'trustedSenders' => implode("\n", $s['trustedSenders']), 'enabled' => $s['enabled'], 'everyDays' => $s['everyDays'], 'time' => $s['time'], 'startDate' => $s['startDate'], 'endDate' => $s['endDate']],
         'lastSentAt' => $s['lastSentAt'], 'ended' => $ended,
         'nextDueAt' => ($s['enabled'] && !$ended) ? gmdate('c', membership_waiver_next_due($s)) : null,
         'requestedAt' => $s['requestedAt'], 'claimedAt' => $s['claimedAt'], 'lastPollAt' => $s['lastPollAt'],

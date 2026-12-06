@@ -2440,9 +2440,11 @@
       var trustBox = el("textarea", { rows: "3", "aria-label": "Trusted senders", placeholder: "One address or domain per line (optional)", style: "width:100%;max-width:460px;font-family:inherit;font-size:14px;padding:8px 10px;border:1px solid #e3e6ea;border-radius:7px" }); trustBox.value = ws.trustedSenders || "";
       box.appendChild(el("label", { class: "ctl stack" }, ["Also open OneDrive links in email from (optional)", trustBox]));
       box.appendChild(el("div", { class: "hint", text: "The club computer opens a OneDrive folder link only in mail from a club address (etccwebsite.*@gmail.com) or from a sender listed here. Use the exact address the email came from (in Gmail: Show original). A OneDrive share notice usually comes from a Microsoft address; listing a whole domain such as onedrive.com lets anyone with a OneDrive account make the club computer download their folder, so prefer an exact address. Up to 10." }));
+      var purge = el("input", { type: "number", min: "0", max: "3650", "aria-label": "Delete recent runs older than this many days", style: "width:80px" }); purge.value = ws.purgeDays || 0;
+      box.appendChild(el("label", { class: "ctl" }, ["Delete recent runs older than ", purge, " days (0 = keep them all)"]));
       var save = el("button", { class: "btn primary", type: "button" }, ["Save settings"]);
       save.addEventListener("click", function () {
-        call("waiver_save", { trustedSenders: trustBox.value, scanFolders: scanBox.value, onlyWhenFound: onlyFound.checked, readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value }, save, "Insurance waivers settings saved.");
+        call("waiver_save", { purgeDays: Number(purge.value) || 0, trustedSenders: trustBox.value, scanFolders: scanBox.value, onlyWhenFound: onlyFound.checked, readFrom: readFrom.value, folder: folder.value, enabled: on.checked, everyDays: unit.value === "hours" ? (ws.everyDays || 1) : Number(days.value) || 0, everyHours: unit.value === "hours" ? (Number(days.value) || -1) : 0, time: time.value, startDate: start.value, endDate: end.value }, save, "Insurance waivers settings saved.");
       });
       var run = el("button", { class: "btn", type: "button" }, ["Run now"]);
       run.addEventListener("click", function () { call("waiver_run", {}, run, ""); });

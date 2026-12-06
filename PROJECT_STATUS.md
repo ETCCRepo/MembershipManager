@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-12-06 (end of session) — five permissions (added All Websites), request form with radio buttons, Website access history table, waiver result-email links, Run-on-another-PC update (live v2026.12.06.09.35, checkpoint `c505dee`). *Earlier today:* per-site permissions (Car Show, Membership Manager, SAM, Vette Fest): personal links sign in read-only to their own site only; the other three sites updated and deployed
+**Last updated:** 2026-12-06 (end of session) — waiver job rework: folders to scan, text/trusted-sender matching, one merged result email, report retry, run purge setting (live v2026.12.06.12.18)
 
 ## What this is
 
@@ -22,6 +22,16 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-12-06 (waiver job rework, live v2026.12.06.12.18)
+- **Stray code fix:** a function block sat before `<?php` in `lib.php` and printed on every page; removed, and `run-tests.js` now checks every `deploy/*.php` starts with `<?php`.
+- **Folders to scan** (Admin -> Insurance waivers; default Inbox and Junk Mail): `scanFolders` setting, `--scan` in `sync/waivers_download.py` (`scan_folder()`; Junk finds Gmail Spam by its \Junk flag). Missing folder fails the run ("folder to scan was not found").
+- **Matching:** an email counts when its subject OR text mentions Waiver/Waivers AND it has a PDF or a OneDrive link it may open. OneDrive links open only for club senders (`etccwebsite.*@gmail.com`) or the "Also open OneDrive links in email from" list (`trustedSenders`, `--trust`; exact addresses preferred). The "ignored:" note now names the sender.
+- **One email per run:** the separate waiver notice is gone; its recipients moved once into the Job result email list (`membership_waiver_migrate_notice_list`). The result email lists waiver people, links, and the club computer's log lines for the run (`membership_waiver_log_text` in `lib-extra.php`, `RUN_LOG` in `sync-members.js`).
+- **Reliability:** `sync-members.js` posts with `Connection: close` and retries once (the blocking waiver download left a stale socket, so results were lost as "never reported a result"). The PC log now records OneDrive problem lines.
+- **Purge setting:** "Delete recent runs older than N days" (`purgeDays`, `membership_history_purge` in `lib-extra.php`, applied in `membership_waiver_read`; 0 = keep all). Waivers card only; value is returned in `membership_waiver_public` settings.
+- **Admin outage:** leftover `count($list)` in `membership_waiver_public()` was a fatal; fixed. `npm test` does not run PHP, so run changed PHP in a scratch copy before deploying.
+- **Open:** Robert Sages' OneDrive folder ("2027") needs sign-in (OneDrive says "you cannot access this document"); ask him to re-share as Anyone with the link, or send PDFs. His address `SagesRG713@outlook.com` must be on the trusted list. Real-Gmail text matching and the Run-on-another-PC files are untested end to end. Push uses the ETCCRepo token via `gh auth token --user ETCCRepo` (stored BWERepo login gets 403); ask the owner each time.
 
 ### 2026-12-06 (later) — All Websites permission, request form, access history, waiver email links (live v2026.12.06.09.35, checkpoint `c505dee`; all pushed)
 - **Permissions:** fifth built-in `all_sites` ("All Websites": one link works on all four sites; `MEMBERSHIP_ALL_SITE_KEYS`, `membership_permission_site_urls`, `membership_link_text`). Car Show and Vette Fest labels are now "Car Show Manager" / "Vette Fest Manager" (`MEMBERSHIP_BUILTIN_PERMISSIONS`). Public request form `get-access.php` has five radio buttons (preselect via `?permission=`); Admin -> Access Control shows View / Copy form link.

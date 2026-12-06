@@ -88,3 +88,10 @@ function membership_waiver_log_text($stats) {
     $t = trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/', '', substr($t, 0, 6000)));
     return $t === '' ? '' : "\n\nClub computer log for this run:\n" . $t;
 }
+
+// Recent-runs rows older than $days days are dropped (0 = keep all). A row's 'at' is an ISO time.
+function membership_history_purge($hist, $days) {
+    if ($days < 1) return $hist;
+    $cut = time() - $days * 86400;
+    return array_values(array_filter($hist, function ($h) use ($cut) { $t = is_array($h) && isset($h['at']) ? strtotime((string)$h['at']) : false; return $t === false || $t >= $cut; }));
+}
