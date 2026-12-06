@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-12-06 — per-site permissions (Car Show, Membership Manager, SAM, Vette Fest): personal links sign in read-only to their own site only; the other three sites updated and deployed
+**Last updated:** 2026-12-06 (end of session) — five permissions (added All Websites), request form with radio buttons, Website access history table, waiver result-email links, Run-on-another-PC update (live v2026.12.06.09.35, checkpoint `c505dee`). *Earlier today:* per-site permissions (Car Show, Membership Manager, SAM, Vette Fest): personal links sign in read-only to their own site only; the other three sites updated and deployed
 
 ## What this is
 
@@ -22,6 +22,14 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-12-06 (later) — All Websites permission, request form, access history, waiver email links (live v2026.12.06.09.35, checkpoint `c505dee`; all pushed)
+- **Permissions:** fifth built-in `all_sites` ("All Websites": one link works on all four sites; `MEMBERSHIP_ALL_SITE_KEYS`, `membership_permission_site_urls`, `membership_link_text`). Car Show and Vette Fest labels are now "Car Show Manager" / "Vette Fest Manager" (`MEMBERSHIP_BUILTIN_PERMISSIONS`). Public request form `get-access.php` has five radio buttons (preselect via `?permission=`); Admin -> Access Control shows View / Copy form link.
+- **Website access history** (Admin -> Access Control, standard sort/filter table; `data/access-log.json`, newest 2000; `membership_access_log($site,$who,$how,$event)`): events Link used (MM sign-ins via `membership_login_success`, other sites via `sso-verify.php`, same person+site once per 30 min because other sites' 10-minute rechecks look identical), Link created, Link emailed, Link revoked, Link deleted, Link requested (every form submission, approved or not). Shared-password sign-ins on the other three sites are NOT visible here.
+- **Waiver result email:** members who had a waiver link to their ClubExpress profile (page 511; needs the `memberId` the upload step now stores in the manifest, so only waivers verified from now on; link target not yet confirmed to open the profile), each found email links to Admin-only `waiver-view.php?e=` (sender, subject, text, PDF names). **PDFs are deliberately NOT uploaded** to the server (owner decision: personal data); an upload version was built and removed before any file was sent.
+- **`lib-extra.php`** (required at the end of `lib.php`) holds the access history and waiver-email helpers: the host's FTP failed uploading `lib.php` at about 147 KB (curl 56) while a 140 KB file worked, so keep `lib.php` under ~145 KB. `lib-extra.php` is denied in `.htaccess` and is uploaded BEFORE `lib.php`.
+- **Run on another PC** bundle now also carries `waivers-upload.js` and `waivers_redact.py`; setup installs PyMuPDF/Pillow if Python exists and checks for `sync/gmail-membership-app-password.local` (never created for you). Only one PC should run the waiver job.
+- **Not verified:** no real personal link tried on any site; the waiver job has not been run since the link changes (needs a waiver email in the membership Inbox, then Admin -> Insurance waivers -> Run now); `waiver-view.php` only checked logged out (403). Tests: 89 Node + 15 Python pass, undefined-function check clean.
 
 ### 2026-12-06 — Per-site permissions: Car Show, Membership Manager, SAM, Vette Fest (live v2026.12.06.08.32; the other three sites deployed too)
 - **Four built-in permissions** (`MEMBERSHIP_BUILTIN_PERMISSIONS`): Membership Manager (`website_login`, the old "Website Login", approvals kept), Car Show (`carshow`), Silent Auction Manager (SAM) (`sam`), Vette Fest (`vettefest`). A personal link now works ONLY for the site of the permission it was made under: `membership_access_check($token, $site)`; links with no permission count as Membership Manager. Fixes the earlier gap where any permission's link signed in here. `membership_permission_site_url($key)` gives the address the emailed/created link opens (`MEMBERSHIP_PERMISSION_SITES`: etccapps.com/apps/carshow|sam|vettefest/).
