@@ -2264,7 +2264,7 @@ function membership_waiver_claim() {
         if ($trigger === false) return $d;
         $d['claimedAt'] = gmdate('c', $now);
         $d['claimedTrigger'] = $trigger;
-        $result = ['trigger' => $trigger, 'readFrom' => $set['readFrom'], 'folder' => $set['folder'], 'scanFolders' => $set['scanFolders'], 'trustedSenders' => $set['trustedSenders']];
+        $result = ['trigger' => $trigger, 'readFrom' => $set['readFrom'], 'folder' => $set['folder'], 'scanFolders' => $set['scanFolders'], 'trustedSenders' => $set['trustedSenders'], 'roster' => membership_waiver_roster()];
         return $d;
     });
     return $result;

@@ -2406,6 +2406,7 @@
         line(wc.smtp, wc.smtp ? "Email is set up on the server" : "Email is not set up on the server (SMTP settings in secrets.php)"),
         line(!stale, "Club computer last checked in: " + (polled ? localTime(wj.lastPollAt) + (stale ? " (over 30 minutes ago; it may be off)" : "") : "not yet (this fills in after its next check)"))
       ]));
+      box.appendChild(el("div", { class: "hint" }, ["Run log on the club computer: ", el("a", { href: "etccwaiver://log", title: "Opens sync-members.local.log on the club computer", text: "open the log file" }), " (works on the club computer only, once its link handler is registered)."]));
 
       var on = el("input", { type: "checkbox" }); on.checked = !!ws.enabled;
       var days = el("input", { type: "number", min: "1", max: "30", step: "1", "aria-label": "Run every this many days", style: "width:80px" }); days.value = String(ws.everyDays || 1);

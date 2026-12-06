@@ -95,3 +95,15 @@ function membership_history_purge($hist, $days) {
     $cut = time() - $days * 86400;
     return array_values(array_filter($hist, function ($h) use ($cut) { $t = is_array($h) && isset($h['at']) ? strtotime((string)$h['at']) : false; return $t === false || $t >= $cut; }));
 }
+
+// The active, non-role members the club computer matches waiver forms against (by file name): number, name, household.
+function membership_waiver_roster() {
+    $out = [];
+    foreach (membership_roster() as $m) {
+        if (!empty($m['isRole']) || strcasecmp((string)($m['status'] ?? ''), 'Active') !== 0) continue;
+        $num = (string)($m['memberNumber'] ?? '');
+        if ($num === '' || !ctype_digit($num)) continue;
+        $out[] = ['number' => $num, 'first' => (string)($m['firstName'] ?? ''), 'last' => (string)($m['lastName'] ?? ''), 'name' => trim(($m['firstName'] ?? '') . ' ' . ($m['lastName'] ?? '')), 'household' => (string)($m['household'] ?? $num)];
+    }
+    return array_slice($out, 0, 2000);
+}

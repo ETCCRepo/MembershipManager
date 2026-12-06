@@ -153,8 +153,9 @@ async function waiverJob(claim) {
     RUN_LOG.length = 0;
     log("Insurance waiver download (" + claim.trigger + ") starting.");
     const { runWaiverDownload } = require("./waivers-job");
-    const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder, scan: claim.scanFolders, trust: claim.trustedSenders });
+    const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder, scan: claim.scanFolders, trust: claim.trustedSenders, roster: claim.roster });
     for (const l of String(r.stdout || "").split("\n")) if (/^(problem with|ignored:|OneDrive)/.test(l.trim())) log("  " + l.trim());
+    if (r.auto && r.auto.tried) log("  Forms matched by file name and sent to member profiles: " + r.auto.tried + (r.auto.ok ? "" : " (" + r.auto.note + ")"));
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
     const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept, log: RUN_LOG.slice(-40).join(String.fromCharCode(10)) });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));

@@ -66,9 +66,11 @@ function runWaiverDownload(opts = {}) {
   const out = env.MEMBERSHIP_WAIVERS_DIR || DEFAULT_OUT;
   const run = cp.spawnSync(env.MEMBERSHIP_PYTHON || "python", [path.join(__dirname, "waivers_download.py"), "--out", out, "--file"].concat(opts.account ? ["--account", String(opts.account)] : [], opts.folder ? ["--folder", String(opts.folder)] : [], [].concat(...(Array.isArray(opts.scan) ? opts.scan : []).map((n) => ["--scan", String(n)])), [].concat(...(Array.isArray(opts.trust) ? opts.trust : []).map((n) => ["--trust", String(n)]))),
     { encoding: "utf8", timeout: TIMEOUT, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: Object.assign({}, env, { PYTHONIOENCODING: "utf-8" }) });
+  let auto = { tried: 0, ok: true, note: "" };
+  if (run.status === 0 && Array.isArray(opts.roster) && opts.roster.length) { try { auto = require("./waivers-auto").runAuto(out, opts.roster, env); } catch (e) { auto = { tried: 0, ok: false, note: "Adding forms to member profiles failed." }; } }
   let counts = null;
   try { counts = manifestCounts(JSON.parse(fs.readFileSync(path.join(out, "waivers-manifest.json"), "utf8"))); } catch (e) { /* no manifest yet */ }
-  return Object.assign(parseWaiverRun(run), { dir: out, stdout: run.stdout, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
+  return Object.assign(parseWaiverRun(run), { dir: out, auto, stdout: run.stdout, emails: emailsFound(run.stdout) }, emailOutcome(run.stdout), counts || {});
 }
 
 module.exports = { parseWaiverRun, runWaiverDownload, manifestCounts, emailsFound, emailOutcome };

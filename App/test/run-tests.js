@@ -632,5 +632,21 @@ test("the PC setup file carries the waiver scripts", function () {
   ["sync/waivers-job.js", "sync/waivers_download.py", "sync/waivers-onedrive.js"].forEach(function (f) { assert.ok(build.indexOf('"' + f + '"') !== -1, f); });
 });
 
+test("waiver forms are matched to a household by file name only when one member fits", function () {
+  var A = require("../sync/waivers-auto");
+  var roster = [
+    { number: "1", first: "Dwayne", last: "Gross", name: "Dwayne Gross", household: "1" },
+    { number: "2", first: "Charlene", last: "Gross", name: "Charlene Gross", household: "1" },
+    { number: "3", first: "Bob", last: "Kesterson", name: "Bob Kesterson", household: "3" },
+    { number: "4", first: "Bill", last: "Kesterson", name: "Bill Kesterson", household: "4" }
+  ];
+  var g = A.matchForm("2026-12-06 Gross D Waiver 2027.pdf", roster);
+  assert.deepStrictEqual(g.members.map(function (m) { return m.number; }), ["1", "2"]);
+  assert.ok(A.matchForm("2026-12-05 Kesterson B Waiver 2027.pdf", roster).skip, "two members start with B");
+  assert.ok(A.matchForm("2026-12-05 Nobody X Waiver 2027.pdf", roster).skip);
+  assert.ok(A.matchForm("scan.pdf", roster).skip);
+  assert.strictEqual(A.parseFormName("2026-12-05 Kesterson WB Waiver 2027.pdf").initial, "w");
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed ? 1 : 0);

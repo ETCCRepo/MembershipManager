@@ -6,6 +6,7 @@ $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Web
 Add-Type -AssemblyName System.Windows.Forms
 try {
+  if ($Url -match '^etccwaiver://log') { Start-Process -FilePath (Join-Path $PSScriptRoot "sync-members.local.log"); return }
   $dir = if ($env:MEMBERSHIP_WAIVERS_DIR) { $env:MEMBERSHIP_WAIVERS_DIR } else { "Z:\Backup\ETCC\Insurance Waivers" }
   $q = ([Uri]$Url).Query
   $name = [System.Web.HttpUtility]::ParseQueryString($q)["f"]
