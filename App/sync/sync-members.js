@@ -42,8 +42,10 @@ const flag = (name) => args.includes(name);
 const option = (name) => { const i = args.indexOf(name); return i !== -1 ? args[i + 1] : null; };
 
 function stamp() { return new Date().toLocaleString("en-US", { timeZone: "America/New_York", hour12: false }); }
+const RUN_LOG = [];
 function log(msg) {
   const line = "[" + stamp() + "] " + msg;
+  RUN_LOG.push(line);
   console.log(line);
   try {
     fs.appendFileSync(LOCAL_LOG, line + "\n");
@@ -148,12 +150,13 @@ async function dashboardEmail(claim, kind) {
 // the site, which records it and emails the "waivers are waiting" notice.
 async function waiverJob(claim) {
   try {
+    RUN_LOG.length = 0;
     log("Insurance waiver download (" + claim.trigger + ") starting.");
     const { runWaiverDownload } = require("./waivers-job");
     const r = runWaiverDownload({ account: claim.readFrom, folder: claim.folder, scan: claim.scanFolders, trust: claim.trustedSenders });
     for (const l of String(r.stdout || "").split("\n")) if (/^(problem with|ignored:|OneDrive)/.test(l.trim())) log("  " + l.trim());
     log("Insurance waiver download: " + r.saved + " new PDF(s)." + (r.ok ? "" : " FAILED: " + r.message));
-    const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept });
+    const res = await post({ status: "waivers", ok: r.ok, saved: r.saved, error: r.message, emails: r.emails, forms: r.forms, profiles: r.profiles, waiting: r.waiting, emailDates: r.emailDates, emailList: r.emailList, filed: r.filed, noPdf: r.noPdf, kept: r.kept, log: RUN_LOG.slice(-40).join(String.fromCharCode(10)) });
     if (res.status !== 200 || !res.json || !res.json.ok) throw new Error("the website did not record it: " + ((res.json && (res.json.message || res.json.error)) || ("HTTP " + res.status)));
     log("Insurance waiver job: " + res.json.message);
   } catch (err) {

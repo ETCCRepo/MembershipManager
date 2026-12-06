@@ -81,3 +81,10 @@ Waiver emails (" . count($emailList) . ") - sign in to Membership Manager Admin 
     return $text;
 }
 
+
+// The club computer's own log lines for a waiver run, added to the result email (control characters dropped, size capped).
+function membership_waiver_log_text($stats) {
+    $t = isset($stats['log']) && is_string($stats['log']) ? $stats['log'] : '';
+    $t = trim(preg_replace('/[\x00-\x09\x0B-\x1F\x7F]+/', '', substr($t, 0, 6000)));
+    return $t === '' ? '' : "\n\nClub computer log for this run:\n" . $t;
+}
