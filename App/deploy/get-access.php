@@ -48,13 +48,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($token === false) {
                         $errors[] = 'Could not create a sign-in link right now — please try again in a moment.';
                     } else {
-                        $url = membership_reset_base_url('') . '?access=' . $token;
+                        $url = membership_permission_site_url($permission) . '?access=' . $token;
                         $what = $permissions[$permission];
                         $body = "A sign-in link for \"$what\" was requested for this email address on the ETCC Membership Manager.\n\n" .
                             "Use it here:\n" . $url . "\n\n" .
-                            "This link signs you in without a password and keeps working on this device until it is revoked. " .
+                            "This link signs you in to $what without a password (view-only on the other club sites) and keeps working on this device until it is revoked. " .
                             "If you didn't request this, you can ignore this email — nothing happens unless someone opens the link.";
-                        if (membership_send_mail($email, 'ETCC Membership Manager — your ' . strtolower($what) . ' link', $body) === true) {
+                        if (membership_send_mail($email, 'ETCC — your ' . $what . ' link', $body) === true) {
                             membership_access_request_record($email, $permission);
                             $result = 'sent';
                         } else {

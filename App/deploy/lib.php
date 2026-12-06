@@ -365,9 +365,21 @@ function membership_login_success($via = 'password') {
 // anything a browser or ClubExpress page sends; it is only ever a deliberate, visible, revocable admin action
 // here. Each permission's approved members are tracked by MEMBER NUMBER (not email), so approval survives a
 // member's email changing on a later ClubExpress import -- the email is always looked up live from the roster.
-// 'website_login' is built in (it can be renamed, not deleted); any others are added from Developer -> Permissions
+// The four site permissions are built in (they can be renamed, not deleted); any others are added from Developer -> Permissions
 // and stored in data/permission-defs.json as [{key, label}].
-const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Website Login'];
+// Four built-in permissions, one per club website. A personal link made under a permission signs the member in to THAT
+// website only (website_login = this Membership Manager; the key is unchanged from when it was called "Website Login").
+const MEMBERSHIP_BUILTIN_PERMISSIONS = ['website_login' => 'Membership Manager', 'carshow' => 'Car Show',
+    'sam' => 'Silent Auction Manager (SAM)', 'vettefest' => 'Vette Fest'];
+
+// Where each permission's link opens. The other sites verify the link with sso-verify.php and give a READ-ONLY session.
+const MEMBERSHIP_PERMISSION_SITES = ['carshow' => 'https://etccapps.com/apps/carshow/', 'sam' => 'https://etccapps.com/apps/sam/',
+    'vettefest' => 'https://etccapps.com/apps/vettefest/'];
+
+// The address a member's personal link starts from (this site for Membership Manager and for any custom permission).
+function membership_permission_site_url($key) {
+    return MEMBERSHIP_PERMISSION_SITES[$key] ?? membership_reset_base_url('');
+}
 
 function membership_permission_defs_file() { return membership_data_dir() . '/permission-defs.json'; }
 
@@ -696,7 +708,10 @@ function membership_access_delete_for_member($memberNumber, $permission) {
 
 // Checks a token from the URL. Returns the matching row's label on success (and records the use), else false.
 // hash_equals on every row keeps the comparison constant-time; the list is small (one row per issued link).
-function membership_access_check($token) {
+// $site = the permission whose website is asking: this site asks for 'website_login'; sso-verify.php passes the calling site's
+// permission. A link works ONLY for the website of the permission it was made under (older links with no permission are
+// Membership Manager links).
+function membership_access_check($token, $site = 'website_login') {
     if (!is_string($token) || strlen($token) < 20) return false;
     $want = hash('sha256', $token);
     $file = membership_access_file();
@@ -704,10 +719,13 @@ function membership_access_check($token) {
         $rows = membership_access_read();
         foreach ($rows as &$r) {
             if (!empty($r['revoked']) || !hash_equals($r['hash'], $want)) continue;
+            $own = ($r['permission'] ?? null);
+            if (($own === null || $own === '') ? $site !== 'website_login' : $own !== $site) continue; // a link works only for its own website
             $r['lastUsedAt'] = gmdate('c');
             $r['useCount'] = (int)($r['useCount'] ?? 0) + 1;
             membership_write_json($file, $rows);
             $GLOBALS['membership_access_last_member'] = $r['memberNumber'] ?? null; // for the Reeder sign-in notice
+            $GLOBALS['access_last_number'] = (string)($r['memberNumber'] ?? '');
             return $r['label'];
         }
         return false;

@@ -389,3 +389,7 @@ Insurance waivers can run **every N days at a time** or **every N hours** (1-23,
 The Insurance waivers result email also lists the members who had a waiver among the emails found, and forms not yet added to a member (`membership_waiver_names_text`).
 
 Insurance waivers card: **Only send emails when an insurance waiver email is found to process** (`onlyWhenFound`): a successful run that found no waiver email sends no result email; a failed run still does. The "new waivers" notice already only goes out when new PDFs were saved.
+
+## Per-site permissions (2026-12-06)
+
+Four built-in permissions, one per club website: **Membership Manager** (`website_login`, the old "Website Login"), **Car Show** (`carshow`), **Silent Auction Manager (SAM)** (`sam`), **Vette Fest** (`vettefest`). A personal link made under a permission works ONLY for that website: `membership_access_check($token, $site)` here, `sso-verify.php` (`{token, site}`) for the others. Links open at `membership_permission_site_url()` (the site's own address). The other sites give a **read-only** session and keep their own remembered-browser cookie; revoking the permission/link here ends access on every site at its next visit. Custom permissions added in Admin sign in nowhere.

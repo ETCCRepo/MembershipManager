@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-12-05 — Insurance waivers job (membership mailbox, file-not-delete, hourly option, View email), run histories and result emails for all jobs, hidden-desktop Chrome; live v2026.12.05.12.03 = commit `8a13505`, pushed
+**Last updated:** 2026-12-06 — per-site permissions (Car Show, Membership Manager, SAM, Vette Fest): personal links sign in read-only to their own site only; the other three sites updated and deployed
 
 ## What this is
 
@@ -22,6 +22,13 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-12-06 — Per-site permissions: Car Show, Membership Manager, SAM, Vette Fest (live v2026.12.06.08.32; the other three sites deployed too)
+- **Four built-in permissions** (`MEMBERSHIP_BUILTIN_PERMISSIONS`): Membership Manager (`website_login`, the old "Website Login", approvals kept), Car Show (`carshow`), Silent Auction Manager (SAM) (`sam`), Vette Fest (`vettefest`). A personal link now works ONLY for the site of the permission it was made under: `membership_access_check($token, $site)`; links with no permission count as Membership Manager. Fixes the earlier gap where any permission's link signed in here. `membership_permission_site_url($key)` gives the address the emailed/created link opens (`MEMBERSHIP_PERMISSION_SITES`: etccapps.com/apps/carshow|sam|vettefest/).
+- **`sso-verify.php`** (POST `{token, site}`) -> `{ok, label, memberNumber, access:"read"}`; the shared key is now OPTIONAL (a token is 48 random hex chars; if a key is sent it must match), so no secrets.php edits were needed on the other sites. A token for one site never verifies for another.
+- **Other sites** (their own repos, deployed): each got `<site>_member_link_verify()` + cookie helpers in `lib.php`, a gate hook in `index.php` (`?access=TOKEN` or the site's own cookie `etcc_member_<site>`), cookie clear on logout, and a **read-only** session (CarShow: existing `carshow_readonly`; VetteFest: new `vettefest_readonly` enforced by a guard in `lib.php` for every endpoint; SAM: api.php `member_login` action + `$_SESSION['access']='read'`, and index.html calls it from `checkPassword({member:true})`). Member-link sessions are re-verified with the Membership Manager about every 10 minutes, so revoking a link ends access on every site shortly after.
+- **Not tested with a real link** (no PHP locally; needs an Admin-created link): the owner should approve themselves for each permission, press Create link / Email link in Admin -> Access Control, open it, and confirm a read-only session on each site. Custom permissions sign in nowhere. Lapsed/expired members' links still work until revoked (unchanged; roster status is not checked).
+- Commits (local, not pushed): this repo, CarShow, VetteFest, SilentAuctionManager.
 
 ### 2026-12-05 — Insurance waivers job, job histories and result emails (final checkpoint v2026.12.05.12.03, `8a13505`, pushed)
 - **State at wrap-up:** live = `App/version.json` v2026.12.05.12.03 = checkpoint `8a13505`, pushed; nothing deployed is ahead of it. 89 Node tests (`npm test`) and 15 Python tests (`cd App && python -m unittest discover -s test -p "test_*.py"`) pass. PHP is not installed: changed PHP was parser-checked plus `test/php-undefined-check.js`. UI was checked in a local copy of the bundle with synthetic data and a stubbed `fetch`; the owner reviewed live screenshots.
