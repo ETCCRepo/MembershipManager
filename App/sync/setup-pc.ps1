@@ -90,7 +90,21 @@ try {
 
   Write-Host ""
   Write-Host "Done. This PC now runs the sync and the emails. Keep it on, awake and signed in as $env:USERNAME." -ForegroundColor Green
-  Write-Host "The insurance waiver job also needs, set up by hand: Python 3, and the membership mailbox Gmail app password in $App\sync\gmail-membership-app-password.local"
+  # Insurance waiver job: Python 3 (+ PyMuPDF and Pillow for redacting forms) and the membership mailbox's Gmail app password.
+  $py = Get-Command python -ErrorAction SilentlyContinue
+  if ($py) {
+    Write-Host "Insurance waivers: installing the Python parts (PyMuPDF, Pillow)..."
+    & python -m pip install --quiet --disable-pip-version-check pymupdf pillow
+    if ($LASTEXITCODE -ne 0) { Write-Host "  (pip could not install them; run: python -m pip install pymupdf pillow)" -ForegroundColor Yellow }
+  } else {
+    Write-Host "Insurance waivers: Python 3 is NOT installed on this PC. Install it from python.org (tick 'Add python.exe to PATH'), then run: python -m pip install pymupdf pillow" -ForegroundColor Yellow
+  }
+  $pwFile = Join-Path $App "sync\gmail-membership-app-password.local"
+  if (-not (Test-Path $pwFile)) {
+    Write-Host "Insurance waivers: still needed - put the membership mailbox's Google app password (one line, nothing else) in:" -ForegroundColor Yellow
+    Write-Host "  $pwFile"
+  }
+  Write-Host "Insurance waiver PDFs and email copies are kept on this PC (MEMBERSHIP_WAIVERS_DIR: $env:MEMBERSHIP_WAIVERS_DIR); nothing is uploaded to the website."
   Write-Host "Check it on the website: Admin -> Daily sync -> Sync now, then wait about 5 minutes."
 } catch {
   Write-Host ""
