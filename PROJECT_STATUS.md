@@ -1,6 +1,6 @@
 # ETCC Membership Manager — Project Status
 
-**Last updated:** 2026-12-06 (end of session) — waiver job rework, PDF/log links, automatic attach by file name (live v2026.12.06.16.40)
+**Last updated:** 2026-12-08 (end of session) — owner rule: every waiver form is attached to the member exactly as received when the card box can't be found (live v2026.12.08.15.30, checkpoint `7152069`). *Earlier:* waiver job rework, PDF/log links, automatic attach by file name (live v2026.12.06.16.40)
 
 ## What this is
 
@@ -22,6 +22,13 @@ Membership dashboard + reports for the East Tennessee Corvette Club. Live locati
 - Import parsing runs in the browser (preview before anything is saved); the server re-validates and never stores raw CSV.
 
 ## Session log
+
+### 2026-12-08 — Waiver forms are always attached as received (live v2026.12.08.15.30, checkpoint `7152069`, pushed)
+- **Trigger:** "ETCC Waiver Form Nix" (D Nix, unsigned, an older form version with only a Payment line and no "Credit Card Information" box) was saved, filed and copied but not attached to the member: `waivers_redact.py` matches a picture of the card box (`waiver-card-template.png`, `MIN_SCORE` 0.55) and found only 0.37, so it made no copy and `waivers-auto.js` held the form ("a person has to black it out").
+- **Owner rule (decided 2026-12-08):** a form must always be saved/attached in whatever state it was given to the club (unsigned, no card box...). The owner chose **"Attach as received"** over "only when no card section" and "black out the payment area". `waivers_redact.py` now copies the ORIGINAL unchanged into `Redacted/` when the box is not found for certain or the file can't be read (prints "NOT redacted, attached AS RECEIVED"); where the box IS found only the card fields are blacked out as before. **Risk accepted by the owner:** a badly scanned form that does have card numbers but whose box isn't matched would be attached unredacted.
+- The retry is automatic: the Nix entry had `autoTries` 1 (max 3), so the next hourly waiver run attaches it. **Not yet confirmed** that it did. The result email's stale line ("nothing has been redacted or uploaded to ClubExpress...") now says forms are matched to members by file name and any not attached are listed below. `lib.php` is 146,979 bytes (the host's FTP failed at about 147 KB: new code belongs in `lib-extra.php`).
+- The checkpoint also committed earlier uncommitted work: `waiver-card-template.png`, `build.js`/`setup-pc.ps1` PC install changes. Tests: 92 Node + 18 Python pass.
+- **Open:** result email still lists the reason a form wasn't attached only in the log lines; wording for unattached forms (offered, not requested); real personal-link and ClubExpress profile link checks still pending (see the earlier 2026-12-06 entries).
 
 ### 2026-12-06 (waiver job rework, live v2026.12.06.12.18)
 - **Stray code fix:** a function block sat before `<?php` in `lib.php` and printed on every page; removed, and `run-tests.js` now checks every `deploy/*.php` starts with `<?php`.
