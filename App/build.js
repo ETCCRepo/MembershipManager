@@ -77,7 +77,7 @@ console.log("Wrote " + out + " (" + Math.round(Buffer.byteLength(html) / 1024) +
 var PC_FILES = ["package.json", "package-lock.json", "src/csvimport.js",
   "sync/clubexpress-common.js", "sync/clubexpress-login.js", "sync/clubexpress-members.js", "sync/clubexpress-notloggedin.js",
   "sync/dashboard-screenshot.js", "sync/sync-members.js",
-  "sync/waivers-job.js", "sync/waivers-backfill.js", "sync/waivers_download.py", "sync/waivers-onedrive.js", "sync/waivers-upload.js", "sync/waivers_redact.py", "sync/run-hidden-desktop.ps1", "sync/install-scheduled-task.ps1", "sync/set-token.ps1", "sync/waivers-auto.js", "sync/waiver-open.ps1", "sync/register-waiver-link.ps1"];
+  "sync/waivers-job.js", "sync/waivers-backfill.js", "sync/waivers_download.py", "sync/waivers-onedrive.js", "sync/waivers-upload.js", "sync/waivers_redact.py", "sync/run-hidden-desktop.ps1", "sync/install-scheduled-task.ps1", "sync/set-token.ps1", "sync/waivers-auto.js", "sync/waiver-open.ps1", "sync/register-waiver-link.ps1", "sync/waiver-card-template.png"];
 function pcCmd(body) {
   return [
   "@echo off",

@@ -53,10 +53,15 @@ function runAuto(dir, roster, env) {
   const opt = { encoding: "utf8", windowsHide: true, timeout: 40 * 60000, env: Object.assign({}, env || process.env, { PYTHONIOENCODING: "utf-8" }) };
   const red = cp.spawnSync((env && env.MEMBERSHIP_PYTHON) || "python", [path.join(__dirname, "waivers_redact.py")].concat(plan.map((p) => path.join(dir, p.file)), ["--out", path.join(dir, "Redacted")]), opt);
   if (red.status !== 0) return { tried: plan.length, ok: false, note: "The forms could not be redacted." };
+  // The redactor copies a form whose credit card box it cannot find UNCHANGED (owner's rule: every form is attached as received); a form with no copy at all is still held.
+  const ready = plan.filter((p) => fs.existsSync(path.join(dir, "Redacted", p.file)));
+  const held = plan.length - ready.length;
+  const heldNote = held ? held + " form(s) were not uploaded: the credit card box could not be found, so a person has to black it out." : "";
+  if (!ready.length) return { tried: plan.length, ok: false, note: heldNote };
   const planFile = path.join(dir, "upload-plan-auto.json");
-  fs.writeFileSync(planFile, JSON.stringify(plan, null, 2));
+  fs.writeFileSync(planFile, JSON.stringify(ready, null, 2));
   const up = cp.spawnSync("node", [path.join(__dirname, "waivers-upload.js"), "--plan", planFile], opt);
-  return { tried: plan.length, ok: up.status === 0, note: up.status === 0 ? "" : "Some forms could not be added to member profiles (see the log on the club computer)." };
+  return { tried: plan.length, ok: up.status === 0 && !held, note: [heldNote, up.status === 0 ? "" : "Some forms could not be added to member profiles (see the log on the club computer)."].filter(Boolean).join(" ") };
 }
 
 // After forms were added in this run, bring each found email's member names and profile ids up to date from the manifest

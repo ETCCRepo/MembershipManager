@@ -235,7 +235,7 @@ Admin -> Email -> **Insurance waiver job**: enable/disable, every 1-30 days at a
 PDFs, manifest keyed by SHA-256) -> `{status: "waivers", ok, saved, error}` back. State and history: `data/waiver-job.json` (server only). A failed scheduled
 run is retried at most hourly. The notice email holds only the count; if it cannot be sent it is carried to the next run.
 
-**It never redacts or uploads to ClubExpress.** Those need a person to match each form to its signer(s) (`waivers_redact.py`, then `waivers-upload.js` with its plan file).
+**Redacting:** `waivers_redact.py` blacks out ONLY the credit card fields (legal requirement: everything else on a waiver stays readable). It finds the card box with `waiver-card-template.png` (needs `opencv-python-headless`); a form where the box is not found gets no copy and is not uploaded. Matching and uploading: `waivers-auto.js`, or by hand with `waivers-upload.js` and its plan file.
 
 The PC needs Python 3 on the PATH (or `MEMBERSHIP_PYTHON`) and the Gmail app password in `App\sync\gmail-app-password.local`. Output folder:
 `MEMBERSHIP_WAIVERS_DIR`, default `Z:\Backup\ETCC\Insurance Waivers`. `Setup-ETCC-PC.cmd` copies the scripts and sets that variable on a new PC, but

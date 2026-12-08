@@ -91,14 +91,14 @@ try {
 
   Write-Host ""
   Write-Host "Done. This PC now runs the sync and the emails. Keep it on, awake and signed in as $env:USERNAME." -ForegroundColor Green
-  # Insurance waiver job: Python 3 (+ PyMuPDF and Pillow for redacting forms) and the membership mailbox's Gmail app password.
+  # Insurance waiver job: Python 3 (+ PyMuPDF, Pillow and OpenCV for redacting forms) and the membership mailbox's Gmail app password.
   $py = Get-Command python -ErrorAction SilentlyContinue
   if ($py) {
-    Write-Host "Insurance waivers: installing the Python parts (PyMuPDF, Pillow)..."
-    & python -m pip install --quiet --disable-pip-version-check pymupdf pillow
-    if ($LASTEXITCODE -ne 0) { Write-Host "  (pip could not install them; run: python -m pip install pymupdf pillow)" -ForegroundColor Yellow }
+    Write-Host "Insurance waivers: installing the Python parts (PyMuPDF, Pillow, OpenCV)..."
+    & python -m pip install --quiet --disable-pip-version-check pymupdf pillow opencv-python-headless
+    if ($LASTEXITCODE -ne 0) { Write-Host "  (pip could not install them; run: python -m pip install pymupdf pillow opencv-python-headless)" -ForegroundColor Yellow }
   } else {
-    Write-Host "Insurance waivers: Python 3 is NOT installed on this PC. Install it from python.org (tick 'Add python.exe to PATH'), then run: python -m pip install pymupdf pillow" -ForegroundColor Yellow
+    Write-Host "Insurance waivers: Python 3 is NOT installed on this PC. Install it from python.org (tick 'Add python.exe to PATH'), then run: python -m pip install pymupdf pillow opencv-python-headless" -ForegroundColor Yellow
   }
   $pwFile = Join-Path $App "sync\gmail-membership-app-password.local"
   if (-not (Test-Path $pwFile)) {

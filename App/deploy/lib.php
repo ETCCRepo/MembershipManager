@@ -2371,7 +2371,7 @@ function membership_waiver_finish($ok, $saved, $error = '', $stats = []) {
     $quiet = $set['onlyWhenFound'] && $ok && $emails === 0;
     // ONE email per run: the job result email (Job result email setting) carries the count, any error and how to fix it,
     // and the names and links. Admin-only content, so its list is for people allowed to see member names.
-    $review = $saved > 0 ? "\n" . $saved . " new waiver PDF" . ($saved === 1 ? ' is' : 's are') . " waiting for review. They are saved in the insurance waiver folder on the club computer; nothing has been redacted or uploaded to ClubExpress: each form has to be matched to its signer(s) first.\n" : '';
+    $review = $saved > 0 ? "\n" . $saved . " new waiver PDF" . ($saved === 1 ? ' is' : 's are') . " waiting for review. They are saved in the insurance waiver folder on the club computer and matched to members by file name; any not attached are listed below.\n" : '';
     if (!$quiet) membership_job_result_queue('waivers', (bool)$ok, (string)($set['claimedTrigger'] ?? 'manual'), $message, $review . membership_waiver_names_text($emailList) . membership_waiver_log_text($stats));
     $counts = ['account' => $set['readFrom'], 'emailList' => $emailList, 'emailDates' => $emailDates, 'filed' => $filed, 'noPdf' => $noPdf, 'kept' => $kept, 'emails' => $emails, 'forms' => $forms, 'profiles' => $profiles, 'added' => $added, 'waiting' => $waiting];
     membership_waiver_update(function ($d) use ($ok, $saved, $sent, $message, $counts) {
